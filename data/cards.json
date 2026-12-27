@@ -1,0 +1,102 @@
+{
+  "CRD-01": {
+    "id": "CRD-01",
+    "callsign": "CRD-01",
+    "bw_cost": 2,
+    "target_mode": "CELL",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-01.name",
+    "desc_key": "card.CRD-01.desc"
+  },
+  "CRD-02": {
+    "id": "CRD-02",
+    "callsign": "CRD-02",
+    "bw_cost": 2,
+    "target_mode": "AREA_3X3",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-02.name",
+    "desc_key": "card.CRD-02.desc"
+  },
+  "CRD-03": {
+    "id": "CRD-03",
+    "callsign": "CRD-03",
+    "bw_cost": 3,
+    "target_mode": "GLOBAL",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-03.name",
+    "desc_key": "card.CRD-03.desc"
+  },
+  "CRD-04": {
+    "id": "CRD-04",
+    "callsign": "CRD-04",
+    "bw_cost": 3,
+    "target_mode": "UNIT_ALLY",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-04.name",
+    "desc_key": "card.CRD-04.desc"
+  },
+  "CRD-05": {
+    "id": "CRD-05",
+    "callsign": "CRD-05",
+    "bw_cost": 4,
+    "target_mode": "AREA_3X3",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-05.name",
+    "desc_key": "card.CRD-05.desc"
+  },
+  "CRD-06": {
+    "id": "CRD-06",
+    "callsign": "CRD-06",
+    "bw_cost": 4,
+    "target_mode": "AREA_3X3",
+    "aps_interceptable": true,
+    "deck_copies": 2,
+    "name_key": "card.CRD-06.name",
+    "desc_key": "card.CRD-06.desc"
+  },
+  "CRD-07": {
+    "id": "CRD-07",
+    "callsign": "CRD-07",
+    "bw_cost": 5,
+    "target_mode": "AREA_2X2",
+    "aps_interceptable": true,
+    "deck_copies": 2,
+    "name_key": "card.CRD-07.name",
+    "desc_key": "card.CRD-07.desc"
+  },
+  "CRD-08": {
+    "id": "CRD-08",
+    "callsign": "CRD-08",
+    "bw_cost": 3,
+    "target_mode": "MULTI_ALLY_2",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-08.name",
+    "desc_key": "card.CRD-08.desc"
+  },
+  "CRD-09": {
+    "id": "CRD-09",
+    "callsign": "CRD-09",
+    "bw_cost": 3,
+    "target_mode": "UNIT_ALLY",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-09.name",
+    "desc_key": "card.CRD-09.desc"
+  },
+  "CRD-10": {
+    "id": "CRD-10",
+    "callsign": "CRD-10",
+    "bw_cost": 0,
+    "target_mode": "SELF",
+    "aps_interceptable": false,
+    "deck_copies": 2,
+    "name_key": "card.CRD-10.name",
+    "desc_key": "card.CRD-10.desc"
+  }
+}

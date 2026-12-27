@@ -1,0 +1,65 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/view/board_3d_view.gd" id="1_board"]
+[ext_resource type="Script" path="res://scripts/view/intel_layer_3d.gd" id="2_intel"]
+[ext_resource type="Script" path="res://scripts/view/vfx_manager_3d.gd" id="3_vfx"]
+[ext_resource type="Script" path="res://scripts/view/camera_rig.gd" id="4_cam"]
+[ext_resource type="Script" path="res://scripts/view/input_controller.gd" id="5_input"]
+[ext_resource type="Script" path="res://scripts/view/audio_controller.gd" id="6_audio"]
+
+[sub_resource type="Environment" id="Environment_warroom"]
+background_mode = 1
+background_color = Color(0.075, 0.095, 0.085, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.58, 0.54, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+glow_enabled = false
+
+[node name="Battle3D" type="Node3D"]
+script = ExtResource("1_board")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_warroom")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 4, 8, 4)
+light_color = Color(0.96, 0.90, 0.78, 1)
+light_energy = 1.05
+shadow_enabled = true
+shadow_bias = 0.04
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -5, 6, -4)
+light_color = Color(0.62, 0.72, 0.76, 1)
+light_energy = 0.42
+shadow_enabled = false
+
+[node name="TerrainRoot" type="Node3D" parent="."]
+
+[node name="IntelLayer3D" type="Node3D" parent="."]
+script = ExtResource("2_intel")
+
+[node name="HighlightsRoot" type="Node3D" parent="."]
+
+[node name="UnitsRoot" type="Node3D" parent="."]
+
+[node name="DeployPreviewRoot" type="Node3D" parent="."]
+
+[node name="VFXManager3D" type="Node3D" parent="."]
+script = ExtResource("3_vfx")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("4_cam")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+current = true
+fov = 38.0
+near = 0.1
+far = 120.0
+
+[node name="InputController" type="Node" parent="."]
+script = ExtResource("5_input")
+
+[node name="AudioController" type="Node" parent="."]
+script = ExtResource("6_audio")

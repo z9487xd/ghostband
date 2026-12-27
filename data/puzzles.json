@@ -1,0 +1,139 @@
+[
+  {
+    "id": "PUZ-01",
+    "title_key": "puzzle.PUZ-01.title",
+    "brief_key": "puzzle.PUZ-01.brief",
+    "seed": 1001,
+    "round": 6,
+    "max_turns": 1,
+    "win_condition": "KILL_ENEMY_COMMANDER",
+    "p1_bw": 6,
+    "p2_bw": 4,
+    "p1_hand": ["CRD-05"],
+    "p2_hand": [],
+    "units": [
+      { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [6, 3], "hp": 5 },
+      { "id": "p1_sniper", "owner": 0, "def_id": "AST-02", "pos": [5, 2], "hp": 2 },
+      { "id": "p1_reg", "owner": 0, "def_id": "REG-01", "pos": [6, 2], "hp": 2 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [1, 2], "hp": 2 },
+      { "id": "p2_shield", "owner": 1, "def_id": "REG-03", "pos": [1, 2], "hp": 3 }
+    ],
+    "intel_p1": {
+      "pings": [{ "pos": [1, 2], "count": 2, "turns_left": 1 }]
+    },
+    "solution": [
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_sniper", "dir": [-1, 0] }
+    ]
+  },
+  {
+    "id": "PUZ-02",
+    "title_key": "puzzle.PUZ-02.title",
+    "brief_key": "puzzle.PUZ-02.brief",
+    "seed": 1002,
+    "round": 8,
+    "max_turns": 1,
+    "win_condition": "KILL_ENEMY_COMMANDER",
+    "p1_bw": 8,
+    "p2_bw": 4,
+    "p1_hand": [],
+    "p2_hand": [],
+    "units": [
+      { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [6, 4], "hp": 4 },
+      { "id": "p1_tag", "owner": 0, "def_id": "RCN-03", "pos": [4, 2], "hp": 3 },
+      { "id": "p1_mortar", "owner": 0, "def_id": "AST-01", "pos": [5, 4], "hp": 3 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [1, 2], "hp": 2 }
+    ],
+    "intel_p1": {
+      "pings": [{ "pos": [1, 2], "count": 1, "turns_left": 1 }]
+    },
+    "solution": [
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_tag", "target": [1, 2] },
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_mortar", "target": [1, 2] }
+    ]
+  },
+  {
+    "id": "PUZ-03",
+    "title_key": "puzzle.PUZ-03.title",
+    "brief_key": "puzzle.PUZ-03.brief",
+    "seed": 1003,
+    "round": 7,
+    "max_turns": 1,
+    "win_condition": "KILL_ENEMY_COMMANDER",
+    "p1_bw": 8,
+    "p2_bw": 4,
+    "p1_hand": ["CRD-06"],
+    "p2_hand": [],
+    "units": [
+      { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [6, 3], "hp": 4 },
+      { "id": "p1_sniper", "owner": 0, "def_id": "AST-02", "pos": [6, 5], "hp": 2 },
+      { "id": "p1_mortar", "owner": 0, "def_id": "AST-01", "pos": [6, 4], "hp": 3 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [2, 5], "hp": 2 },
+      { "id": "p2_aps", "owner": 1, "def_id": "DEF-03", "pos": [2, 4], "hp": 4, "aps_vigilant": true }
+    ],
+    "intel_p1": {
+      "identified": [{ "pos": [2, 4], "units": [{ "def_id": "DEF-03", "hp": 4, "max_hp": 4, "shield": 0, "statuses": {} }], "turns_left": 1 }],
+      "pings": [{ "pos": [2, 5], "count": 1, "turns_left": 1 }]
+    },
+    "solution": [
+      { "type": "PLAY_CARD", "player": 0, "card_id": "CRD-06", "target": [2, 4] },
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_sniper", "dir": [-1, 0] }
+    ]
+  },
+  {
+    "id": "PUZ-04",
+    "title_key": "puzzle.PUZ-04.title",
+    "brief_key": "puzzle.PUZ-04.brief",
+    "seed": 1004,
+    "round": 10,
+    "max_turns": 1,
+    "win_condition": "KILL_ENEMY_COMMANDER",
+    "p1_bw": 9,
+    "p2_bw": 4,
+    "p1_hand": ["CRD-08"],
+    "p2_hand": [],
+    "units": [
+      { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [3, 2], "hp": 4 },
+      { "id": "p1_breacher", "owner": 0, "def_id": "AST-03", "pos": [4, 2], "hp": 4 },
+      { "id": "p1_tag", "owner": 0, "def_id": "RCN-03", "pos": [5, 2], "hp": 3 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [1, 2], "hp": 2 }
+    ],
+    "intel_p1": {
+      "pings": [{ "pos": [1, 2], "count": 1, "turns_left": 1 }]
+    },
+    "solution": [
+      { "type": "PLAY_CARD", "player": 0, "card_id": "CRD-08", "target": [3, 2], "target2": [4, 2] },
+      { "type": "MOVE", "player": 0, "unit_id": "p1_cmd", "target": [2, 2] },
+      { "type": "BASIC_ATTACK", "player": 0, "unit_id": "p1_cmd", "target": [1, 2] }
+    ]
+  },
+  {
+    "id": "PUZ-05",
+    "title_key": "puzzle.PUZ-05.title",
+    "brief_key": "puzzle.PUZ-05.brief",
+    "seed": 1005,
+    "round": 11,
+    "max_turns": 1,
+    "win_condition": "KILL_ENEMY_COMMANDER",
+    "p1_bw": 8,
+    "p2_bw": 4,
+    "p1_hand": ["CRD-10"],
+    "p2_hand": [],
+    "units": [
+      { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [6, 5], "hp": 4 },
+      { "id": "p1_sar", "owner": 0, "def_id": "RCN-02", "pos": [5, 4], "hp": 2 },
+      { "id": "p1_mortar", "owner": 0, "def_id": "AST-01", "pos": [5, 2], "hp": 3 },
+      { "id": "p1_sup", "owner": 0, "def_id": "SUP-02", "pos": [5, 3], "hp": 2 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [2, 4], "hp": 2 },
+      { "id": "p2_mine", "owner": 1, "def_id": "SUP-01", "pos": [2, 5], "hp": 3 }
+    ],
+    "mines": [
+      { "owner": 0, "pos": [2, 5], "creator_id": "p1_cmd" }
+    ],
+    "intel_p1": {},
+    "solution": [
+      { "type": "PLAY_CARD", "player": 0, "card_id": "CRD-10" },
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_sar", "axis": "col" },
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_mortar", "target": [2, 4] }
+    ]
+  }
+]

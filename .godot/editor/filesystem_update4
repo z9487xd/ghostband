@@ -1,0 +1,12 @@
+res://scripts/core/contracts.gd
+res://scripts/net/match_session.gd
+res://scripts/ui/combat_log_ui.gd
+res://scripts/ui/hud_ui.gd
+res://scripts/ui/main_controller.gd
+res://scripts/ui/replay_ui.gd
+res://scripts/ui/settings_ui.gd
+res://scripts/ui/unit_hover_card.gd
+res://scripts/view2d/board_2d_view.gd
+res://scripts/ai/tactical_ai.gd
+res://scripts/core/board_geo.gd
+res://scripts/ui/draft_ui.gd

@@ -276,7 +276,7 @@ func choose_next_action(snapshot: Dictionary) -> Dictionary:
 		# Movement evaluation
 		if not moved or extra_moves > 0:
 			var free_move := int(u.get("free_move_turns", 0)) > 0
-			var base_move_bw := 2 if (def_id == "DEF-03" or def_id == "DEF-04") else 1
+			var base_move_bw := 1
 			var move_cost := 0 if free_move else (base_move_bw + (1 if crippled else 0))
 			if bw >= move_cost:
 				var max_dist := 0
@@ -307,16 +307,16 @@ func choose_next_action(snapshot: Dictionary) -> Dictionary:
 
 		# Action evaluation
 		if not acted:
-			# Basic attack (Medic heals instead of basic attack)
-			if def_id == "REG-02":
-				if bw >= 1:
-					var h_scored := _score_medic_heal(u, pos, own_units, is_hard)
-					if h_scored.size() > 0:
-						var sc := float(h_scored["score"]) + _noise_jitter(is_hard)
-						if sc > best_score:
-							best_score = sc
-							best_cmd = h_scored["cmd"]
-			elif bw >= 1:
+			# Medic heal skill (1 BW, cleanses ALL debuffs + 1 HP)
+			if def_id == "REG-02" and not jammed and bw >= 1:
+				var h_scored := _score_medic_heal(u, pos, own_units, is_hard)
+				if h_scored.size() > 0:
+					var sc := float(h_scored["score"]) + _noise_jitter(is_hard)
+					if sc > best_score:
+						best_score = sc
+						best_cmd = h_scored["cmd"]
+			# Every unit (including REG-02) can basic attack (1 BW)
+			if bw >= 1:
 				var atk_cands := _get_around_8(pos)
 				for tgt in atk_cands:
 					if _is_wall(tgt) or own_pos_counts.has(tgt):
@@ -458,14 +458,12 @@ func _score_medic_heal(u: Dictionary, pos: Vector2i, own_units: Array, _is_hard:
 		var hp := int(ally.get("hp", 1))
 		var max_hp := int(ally.get("max_hp", 2))
 		var statuses: Dictionary = ally.get("statuses", {})
-		if int(statuses.get("crippled", 0)) > 0:
-			continue
-		var has_burn := int(statuses.get("burn", 0)) > 0
-		if hp >= max_hp and not has_burn:
+		var has_debuff := (int(statuses.get("burn", 0)) > 0 or bool(statuses.get("crippled", false)) or bool(statuses.get("stunned", false)) or bool(statuses.get("jammed", false)))
+		if hp >= max_hp and not has_debuff:
 			continue
 		var sc := 2.0 if hp < max_hp else 0.0
-		if has_burn:
-			sc += 1.6
+		if has_debuff:
+			sc += 2.0
 		if str(ally.get("def_id", "")) == "CMD-01":
 			sc += 1.8
 		if sc > best_score:
@@ -625,7 +623,7 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 						}
 
 		"SUP-02":
-			# Tactical Drone Heal d_inf <= 2 (3 BW)
+			# Reworked Resupply Drone d_inf <= 2 (3 BW): +2 HP, +1 Shield, cleanse ALL debuffs, reset CD=0
 			if bw >= maxi(1, 3 - disc):
 				for ally in own_units:
 					if not (ally is Dictionary):
@@ -634,14 +632,24 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 					if _d_inf(pos, apos) > 2:
 						continue
 					var ast: Dictionary = ally.get("statuses", {})
-					if int(ast.get("crippled", 0)) > 0:
-						continue
 					var ahp := int(ally.get("hp", 1))
 					var amax := int(ally.get("max_hp", 2))
-					if ahp >= amax and int(ast.get("burn", 0)) <= 0:
+					var acd := int(ally.get("cd", 0))
+					var has_debuff := (int(ast.get("burn", 0)) > 0 or bool(ast.get("crippled", false)) or bool(ast.get("stunned", false)) or bool(ast.get("jammed", false)))
+					if ahp >= amax and not has_debuff and acd <= 0 and int(ally.get("shield", 0)) > 0:
 						continue
-					var sc := 2.8 if str(ally.get("def_id", "")) == "CMD-01" else 1.8
-					if sc > best_score:
+					var sc := 0.0
+					if ahp < amax:
+						sc += 2.2
+					if has_debuff:
+						sc += 2.0
+					if acd > 0:
+						sc += 2.1
+					if int(ally.get("shield", 0)) <= 0:
+						sc += 0.8
+					if str(ally.get("def_id", "")) == "CMD-01":
+						sc += 1.5
+					if sc > best_score and sc >= 2.0:
 						best_score = sc
 						best = {
 							"score": sc,
@@ -649,10 +657,10 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 						}
 
 		"RCN-01":
-			# Dual-Band Radio DF (3 BW)
-			if bw >= maxi(1, 3 - disc):
+			# Dual-Band Radio DF (2 BW)
+			if bw >= maxi(1, 2 - disc):
 				return {
-					"score": 2.3 if is_hard else 1.8,
+					"score": 2.4 if is_hard else 1.9,
 					"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(pos)}
 				}
 
@@ -692,7 +700,7 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 							}
 
 		"AST-04":
-			# Shadow Blink Strike: d_inf 1..3, 2 dmg & return (4 BW)
+			# Shadow Blink Strike: d_inf 1..3, 2 dmg + Burn & return (4 BW, bypasses APS)
 			if bw >= maxi(1, 4 - disc):
 				for r in range(maxi(0, pos.x - 3), mini(Contracts.BOARD_SIZE, pos.x + 4)):
 					for c in range(maxi(0, pos.y - 3), mini(Contracts.BOARD_SIZE, pos.y + 4)):
@@ -722,7 +730,7 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 					}
 
 		"SUP-04":
-			# Tactical Extraction: reposition toward relay/center (5 BW)
+			# Tactical Extraction: 3x3 formation teleport toward relay/center (5 BW)
 			if bw >= maxi(1, 5 - disc) and int(snapshot.get("round", 1)) >= 2:
 				var best_dest := Vector2i(3, 3) if player_id == 0 else Vector2i(4, 4)
 				if not _is_wall(best_dest) and not own_pos_counts.has(best_dest) and _d_inf(pos, best_dest) >= 3:
@@ -732,8 +740,8 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 					}
 
 		"RCN-04":
-			# High-Altitude Recon & Jam Sweep: d_inf <= 4, 3x3 ping+mark + center jam (4 BW)
-			if bw >= maxi(1, 4 - disc):
+			# High-Altitude Recon & Jam Sweep: d_inf <= 4, 3x3 ping+mark + center jam (3 BW)
+			if bw >= maxi(1, 3 - disc):
 				for r in range(maxi(0, pos.x - 4), mini(Contracts.BOARD_SIZE, pos.x + 5)):
 					for c in range(maxi(0, pos.y - 4), mini(Contracts.BOARD_SIZE, pos.y + 5)):
 						var center := Vector2i(r, c)
@@ -759,7 +767,7 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 					}
 
 		"AST-05":
-			# EM Siphon Nova (SELF, 5 BW): 5x5 1 dmg to enemies, heal 1 HP + 1 BW per hit
+			# EM Siphon Nova (SELF, 5 BW): 5x5 1 dmg to enemies, heal 1 HP/hit & refund 1 BW per 2 hits
 			if bw >= maxi(1, 5 - disc):
 				var val := belief.get_area_sum(pos, 2, 2.0)
 				var sc := val * 5.2 + (1.2 if hp < max_hp else 0.0)
@@ -770,8 +778,8 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 					}
 
 		"DEF-05":
-			# Chrono-Anchor Shield (UNIT_ALLY d_inf <= 3, 5 BW): negate hit + rewind to prev_pos
-			if bw >= maxi(1, 5 - disc):
+			# Chrono-Anchor Shield (UNIT_ALLY d_inf <= 3, 4 BW): negate hit + rewind to prev_pos
+			if bw >= maxi(1, 4 - disc):
 				for ally in own_units:
 					if not (ally is Dictionary):
 						continue
@@ -979,13 +987,15 @@ func _get_card_cost(card_id: String) -> int:
 	if _cards_db.has(card_id):
 		return int(_cards_db[card_id].get("bw_cost", 6))
 	match card_id:
-		"CRD-02", "CRD-05", "CRD-06":
+		"CRD-05", "CRD-06":
+			return 5
+		"CRD-02", "CRD-03", "CRD-04", "CRD-08":
 			return 6
-		"CRD-03", "CRD-04":
+		"CRD-01", "CRD-09":
 			return 7
-		"CRD-01", "CRD-08", "CRD-09":
+		"CRD-10":
 			return 8
-		"CRD-07", "CRD-10":
+		"CRD-07":
 			return 9
 	return 6
 
@@ -1014,7 +1024,7 @@ func _get_move_candidates(def_id: String, pos: Vector2i, max_dist_override: int 
 			pat = Contracts.MovePattern.DIAG_1
 		"REG-04", "AST-03", "AST-05", "DEF-02", "SUP-03", "RCN-05":
 			pat = Contracts.MovePattern.ORTH_1_2
-		"SUP-02", "SUP-04", "RCN-03":
+		"DEF-01", "SUP-02", "SUP-04", "RCN-03":
 			pat = Contracts.MovePattern.AROUND_8
 		"DEF-03", "DEF-04":
 			pat = Contracts.MovePattern.ORTH_1

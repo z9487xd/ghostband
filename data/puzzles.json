@@ -66,16 +66,16 @@
     "units": [
       { "id": "p1_cmd", "owner": 0, "def_id": "CMD-01", "pos": [6, 3], "hp": 4 },
       { "id": "p1_sniper", "owner": 0, "def_id": "AST-02", "pos": [6, 5], "hp": 2 },
-      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [2, 5], "hp": 3 },
-      { "id": "p2_shield", "owner": 1, "def_id": "DEF-01", "pos": [2, 5], "hp": 4 },
+      { "id": "p1_blade", "owner": 0, "def_id": "AST-04", "pos": [4, 4], "hp": 3 },
+      { "id": "p2_cmd", "owner": 1, "def_id": "CMD-01", "pos": [2, 5], "hp": 2 },
       { "id": "p2_aps", "owner": 1, "def_id": "DEF-03", "pos": [2, 4], "hp": 4, "aps_vigilant": true }
     ],
     "intel_p1": {
       "identified": [{ "pos": [2, 4], "units": [{ "def_id": "DEF-03", "hp": 4, "max_hp": 4, "shield": 0, "statuses": {} }], "turns_left": 1 }],
-      "pings": [{ "pos": [2, 5], "count": 2, "turns_left": 1 }]
+      "pings": [{ "pos": [2, 5], "count": 1, "turns_left": 1 }]
     },
     "solution": [
-      { "type": "PLAY_CARD", "player": 0, "card_id": "CRD-09", "target": [2, 5] }
+      { "type": "USE_SKILL", "player": 0, "unit_id": "p1_blade", "target": [2, 5] }
     ]
   },
   {

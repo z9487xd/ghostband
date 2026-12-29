@@ -21,73 +21,38 @@ static func record_cue(tracker: Dictionary, cue: int, shield_broke: bool = false
 	elif int(tracker["cue"]) == Contracts.AudioCue.KILL_STATIC and shield_broke:
 		tracker["layered_shield_tail"] = true
 
-# Stage 1: APS Intercept check across all vigilant enemy DEF-03 turrets.
-# Whitelist: HE Mortar, Flashbang Breach, HE Cluster Airstrike, EMP Pulse.
-# Returns intercepting turret Dictionary or empty Dictionary if not intercepted.
-static func check_aps_intercept(
-	state: Dictionary,
-	caster_owner: int,
-	caster_unit_id: String,
-	cells: Array[Vector2i],
-	center: Vector2i,
-	is_tactical_card: bool,
-	events: Array
-) -> Dictionary:
-	var defender := 1 - caster_owner
-	var candidates: Array[Dictionary] = []
+# Persistent 5x5 APS Umbrella (DEF-03): all allied units within d_inf <= 2 of an active DEF-03
+# are immune to ALL ranged skill and tactical-card damage (mortar, sniper, flashbang, siphon, airstrike, orbital rod).
+# Melee/CQB (basic attack, AST-04 Shadow Blink, DEF-04 Shock Ram, mines, burn, shrink) bypasses APS.
+static func is_protected_by_aps_umbrella(state: Dictionary, target: Dictionary) -> Dictionary:
+	if target.is_empty() or int(target.get("hp", 0)) <= 0:
+		return {}
+	var t_owner := int(target.get("owner", 0))
+	var t_pos: Vector2i = target.get("pos", Vector2i(-99, -99))
 	var units: Dictionary = state.get("units", {})
 	for uid in units.keys():
 		var u: Dictionary = units[uid]
-		if int(u.get("hp", 0)) <= 0:
-			continue
-		if int(u.get("owner", -1)) != defender:
+		if int(u.get("hp", 0)) <= 0 or int(u.get("owner", -1)) != t_owner:
 			continue
 		if str(u.get("def_id", "")) != "DEF-03":
 			continue
 		if not bool(u.get("aps_vigilant", false)):
 			continue
-		var upos: Vector2i = u.get("pos", Vector2i(-99, -99))
-		var in_range := false
-		for cell in cells:
-			if BoardGeo.d_inf(cell, upos) <= 2:
-				in_range = true
-				break
-		if in_range:
-			candidates.append(u)
-	if candidates.is_empty():
-		return {}
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var da := BoardGeo.d2(a["pos"], center)
-		var db := BoardGeo.d2(b["pos"], center)
-		if absf(da - db) > 0.0001:
-			return da < db
-		if a["pos"].x != b["pos"].x:
-			return a["pos"].x < b["pos"].x
-		return a["pos"].y < b["pos"].y
-	)
-	var turret: Dictionary = candidates[0]
-	turret["aps_vigilant"] = false
-	turret["aps_turns"] = 0
-	var ping_pos := Vector2i(-1, -1)
-	if is_tactical_card:
-		var enemy_cmd := find_commander(state, caster_owner)
-		if not enemy_cmd.is_empty():
-			ping_pos = enemy_cmd["pos"]
-	else:
-		if units.has(caster_unit_id) and int(units[caster_unit_id].get("hp", 0)) > 0:
-			ping_pos = units[caster_unit_id]["pos"]
-	if BoardGeo.in_bounds(ping_pos):
-		IntelManager.add_ping(state, defender, ping_pos, 1, true, 1, events)
-	events.append({
-		"type": "APS_INTERCEPT",
-		"observer": -1,
-		"defender": defender,
-		"attacker": caster_owner,
-		"turret_pos": Contracts.vec_to_arr(turret["pos"]),
-		"target_center": Contracts.vec_to_arr(center),
-		"audio_cue": Contracts.AudioCue.APS_INTERCEPT
-	})
-	return turret
+		if BoardGeo.d_inf(t_pos, u.get("pos", Vector2i(-99, -99))) <= 2:
+			return u
+	return {}
+
+# Stage 1 (Legacy signature retained for compatibility; ranged immunity is now enforced per-target in apply_hit_to_unit).
+static func check_aps_intercept(
+	_state: Dictionary,
+	_caster_owner: int,
+	_caster_unit_id: String,
+	_cells: Array[Vector2i],
+	_center: Vector2i,
+	_is_tactical_card: bool,
+	_events: Array
+) -> Dictionary:
+	return {}
 
 static func find_commander(state: Dictionary, owner: int) -> Dictionary:
 	var units: Dictionary = state.get("units", {})
@@ -120,7 +85,7 @@ static func apply_hit_to_unit(
 	base_damage: int,
 	attacker_owner: int,
 	attacker_unit_id: String,
-	source_kind: String, # "basic" | "skill" | "mine" | "card" | "burn" | "shrink" | "reflect"
+	source_kind: String, # "basic" | "melee_skill" | "ranged_skill" | "he_mortar" | "mine" | "card" | "airstrike" | "burn" | "shrink" | "reflect"
 	is_true_damage: bool,
 	apply_burn: bool,
 	apply_stun: bool,
@@ -135,15 +100,34 @@ static func apply_hit_to_unit(
 		"killed": false,
 		"marked_triggered": false,
 		"crippled_applied": false,
-		"reflected": false
+		"reflected": false,
+		"aps_blocked": false
 	}
 	if target.is_empty() or int(target.get("hp", 0)) <= 0:
 		return result
 	var target_owner := int(target.get("owner", 0))
 	var dmg := base_damage
-	var is_unit_attack := (source_kind == "basic" or source_kind == "skill" or source_kind == "he_mortar")
+	var is_unit_attack := (source_kind in ["basic", "skill", "melee_skill", "ranged_skill", "he_mortar"])
+	var is_ranged_source := (source_kind in ["he_mortar", "ranged_skill", "airstrike", "card"])
 	var units: Dictionary = state.get("units", {})
 	var attacker_unit: Dictionary = units.get(attacker_unit_id, {})
+
+	# Stage 2.5: DEF-03 5x5 Active APS Umbrella blocks ALL ranged skill & tactical-card damage!
+	if is_ranged_source and attacker_owner != target_owner and (dmg > 0 or apply_burn or apply_stun or apply_jam):
+		var aps_turret := is_protected_by_aps_umbrella(state, target)
+		if not aps_turret.is_empty():
+			result["aps_blocked"] = true
+			record_cue(cue_tracker, Contracts.AudioCue.APS_INTERCEPT, false, false)
+			events.append({
+				"type": "APS_INTERCEPT",
+				"observer": -1,
+				"defender": target_owner,
+				"attacker": attacker_owner,
+				"turret_pos": Contracts.vec_to_arr(aps_turret["pos"]),
+				"target_center": Contracts.vec_to_arr(target["pos"]),
+				"audio_cue": Contracts.AudioCue.APS_INTERCEPT
+			})
+			return result
 
 	# Stage 3: Marked (+1 dmg & consume) ONLY for enemy unit basic attack or damaging skill
 	if is_unit_attack and attacker_owner != target_owner and dmg > 0:
@@ -159,6 +143,7 @@ static func apply_hit_to_unit(
 	# Status applications before/alongside damage
 	if apply_burn:
 		target["statuses"]["burn"] = maxi(int(target["statuses"].get("burn", 0)), 1)
+		target["statuses"]["burn_applied_turn"] = int(state.get("turn_counter", 0))
 	if apply_stun:
 		target["statuses"]["stunned"] = true
 	if apply_jam:
@@ -181,6 +166,7 @@ static func apply_hit_to_unit(
 				target["attached_unit"] = ""
 				target["pos"] = prev_pos
 		target["statuses"]["cloak_turns"] = maxi(int(target["statuses"].get("cloak_turns", 0)), 1)
+		IntelManager.clear_enemy_intel_for_unit(state, target)
 		record_cue(cue_tracker, Contracts.AudioCue.SHIELD_SHATTER, true, false)
 		result["shield_broke"] = true
 		events.append({
@@ -243,7 +229,7 @@ static func apply_hit_to_unit(
 			target["reflect_charges"] = int(target["reflect_charges"]) - 1
 			result["reflected"] = true
 			if not attacker_unit.is_empty() and int(attacker_unit.get("hp", 0)) > 0:
-				IntelManager.add_ping(state, target_owner, attacker_unit["pos"], 1, true, 1, events)
+				IntelManager.add_ping(state, target_owner, attacker_unit["pos"], 1, false, 1, events)
 				var ref_tracker := new_cue_tracker()
 				apply_hit_to_unit(
 					state,
@@ -317,7 +303,8 @@ static func resolve_aoe_events(
 	ping_victims: bool,
 	cue_tracker: Dictionary,
 	events: Array,
-	draw_callback: Callable
+	draw_callback: Callable,
+	burn_only_if_spotted: bool = false
 ) -> Dictionary:
 	var queue: Array[Dictionary] = [{
 		"cells": initial_cells,
@@ -327,6 +314,7 @@ static func resolve_aoe_events(
 		"source_kind": source_kind,
 		"enemy_only_damage": enemy_only_damage,
 		"burn": apply_burn,
+		"burn_spotted_only": burn_only_if_spotted,
 		"stun": apply_stun,
 		"jam": apply_jam,
 		"ping": ping_victims
@@ -365,6 +353,7 @@ static func resolve_aoe_events(
 						"source_kind": "mine",
 						"enemy_only_damage": false,
 						"burn": false,
+						"burn_spotted_only": false,
 						"stun": false,
 						"jam": false,
 						"ping": true
@@ -385,9 +374,10 @@ static func resolve_aoe_events(
 			var dmg := int(ev["dmg"])
 			if bool(ev["enemy_only_damage"]) and t_owner == ev_owner:
 				dmg = 0
-			if t_owner != ev_owner and dmg > 0:
-				enemy_hit_count += 1
-			apply_hit_to_unit(
+			var should_burn := bool(ev["burn"])
+			if should_burn and bool(ev.get("burn_spotted_only", false)):
+				should_burn = (t_owner != ev_owner) and IntelManager.has_spot_intel_at(state, ev_owner, t["pos"])
+			var hres := apply_hit_to_unit(
 				state,
 				t,
 				dmg,
@@ -395,15 +385,17 @@ static func resolve_aoe_events(
 				str(ev["unit_id"]),
 				ev_source,
 				false,
-				bool(ev["burn"]),
+				should_burn,
 				bool(ev["stun"]),
 				bool(ev["jam"]),
 				cue_tracker,
 				events,
 				draw_callback
 			)
-			if bool(ev["ping"]) and t_owner != ev_owner:
-				IntelManager.add_ping(state, ev_owner, t["pos"], 1, true, 1, events)
+			if t_owner != ev_owner and dmg > 0 and not bool(hres.get("aps_blocked", false)):
+				enemy_hit_count += 1
+			if bool(ev["ping"]) and t_owner != ev_owner and not bool(hres.get("aps_blocked", false)):
+				IntelManager.add_ping(state, ev_owner, t["pos"], 1, false, 1, events)
 		# Check if enemy commander was grazed (within d_inf==1 of any cell and survived)
 		if e_cmd_alive_before and ev_source in ["he_mortar", "airstrike"]:
 			var e_cmd_after := find_commander(state, 1 - ev_owner)

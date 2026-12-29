@@ -268,6 +268,40 @@ static func is_marked_by(observer: int, unit: Dictionary) -> bool:
 	var marked_by: Dictionary = statuses.get("marked_by", {})
 	return int(marked_by.get(str(observer), 0)) > 0
 
+static func has_spot_intel_at(state: Dictionary, observer: int, pos: Vector2i) -> bool:
+	# Returns true if observer currently has Ping (red circle) or Identified (true sight) on pos
+	var intel: Dictionary = state["players"][observer]["intel"]
+	var parr := Contracts.vec_to_arr(pos)
+	for p in intel.get("pings", []):
+		if p.get("pos", []) == parr:
+			return true
+	for item in intel.get("identified", []):
+		if item.get("pos", []) == parr:
+			return true
+	return false
+
+static func clear_enemy_intel_for_unit(state: Dictionary, unit: Dictionary) -> void:
+	# When a unit enters anti-recon Cloak, wipe active enemy pings/identifies/tracking/marks on it
+	var owner := int(unit.get("owner", 0))
+	var enemy := 1 - owner
+	var pos: Vector2i = unit.get("pos", Vector2i(-1, -1))
+	var parr := Contracts.vec_to_arr(pos)
+	var e_intel: Dictionary = state["players"][enemy]["intel"]
+	var keep_p: Array = []
+	for p in e_intel.get("pings", []):
+		if p.get("pos", []) != parr:
+			keep_p.append(p)
+	e_intel["pings"] = keep_p
+	var keep_i: Array = []
+	for item in e_intel.get("identified", []):
+		if item.get("pos", []) != parr:
+			keep_i.append(item)
+	e_intel["identified"] = keep_i
+	remove_tracked_for_unit(state, unit)
+	var st: Dictionary = unit.get("statuses", {})
+	if st.has("marked_by"):
+		(st["marked_by"] as Dictionary).erase(str(enemy))
+
 static func add_wreckage(state: Dictionary, pos: Vector2i) -> void:
 	var parr := Contracts.vec_to_arr(pos)
 	for obs in range(2):

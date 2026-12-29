@@ -52,10 +52,14 @@ static func build_client_snapshot(state: Dictionary, view_mode: int) -> Dictiona
 
 	var zones_out: Array = []
 	for z in state.get("zones", []):
+		var ztype := str(z.get("type", ""))
+		var zowner := int(z.get("owner", 0))
+		if not is_god and ztype == "jammer" and zowner != obs:
+			continue
 		zones_out.append({
-			"type": str(z.get("type", "")),
+			"type": ztype,
 			"center": Contracts.vec_to_arr(z["center"]),
-			"owner": int(z.get("owner", 0)),
+			"owner": zowner,
 			"turns_left": int(z.get("turns_left", 0))
 		})
 

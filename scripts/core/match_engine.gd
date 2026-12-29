@@ -836,7 +836,7 @@ func _trigger_sapper_radar(sapper: Dictionary, events: Array) -> void:
 			if IntelManager.add_ping(state, owner, np, 1, false, 1, events):
 				pinged_any = true
 	if pinged_any:
-		IntelManager.add_ping(state, enemy, pos, 1, true, 1, events)
+		IntelManager.add_ping(state, enemy, pos, 1, false, 1, events)
 
 func _exec_basic_attack(player: int, cmd: Dictionary, events: Array) -> void:
 	var enemy := 1 - player
@@ -909,7 +909,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 		_spend_bw(player, cost, events)
 		unit["cmd_scan_used"] = true
 		for cell in BoardGeo.get_area_3x3(target):
-			IntelManager.add_identified(state, player, cell, true, 1, events)
+			IntelManager.add_identified(state, player, cell, false, 1, events)
 		return
 	elif skill_id == "cmd_cloak":
 		var cost := get_effective_skill_bw(unit, 4)
@@ -917,9 +917,10 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 		unit["cmd_cloak_used"] = true
 		var ally := _pick_ally_at(target, player)
 		if not ally.is_empty():
-			ally["statuses"]["cloak_turns"] = maxi(int(ally["statuses"].get("cloak_turns", 0)), 2)
+			ally["statuses"]["cloak_turns"] = maxi(int(ally["statuses"].get("cloak_turns", 0)), 3)
 			ally["shield"] = maxi(int(ally["shield"]), 1)
-			ally["shield_turns"] = maxi(int(ally["shield_turns"]), 2)
+			ally["shield_turns"] = maxi(int(ally["shield_turns"]), 3)
+			IntelManager.clear_enemy_intel_for_unit(state, ally)
 		return
 
 	var base_bw := int(udef.get("skill_bw", 0))
@@ -930,26 +931,25 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 	match skill_id:
 		"medic_heal":
 			var ally := _pick_ally_at(target, player)
-			if not ally.is_empty() and not bool(ally["statuses"].get("crippled", false)):
+			if not ally.is_empty():
+				_cleanse_all_debuffs(ally)
 				ally["hp"] = mini(int(ally["max_hp"]), int(ally["hp"]) + 1)
-				ally["statuses"]["burn"] = 0
 		"he_mortar":
 			var cells := BoardGeo.get_area_3x3(target)
 			var box := IntelManager.add_noise(state, enemy, unit["pos"], 1, 1)
 			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
-			var turret := CombatPipeline.check_aps_intercept(state, player, str(unit["id"]), cells, target, false, events)
-			if turret.is_empty():
-				var tracker := CombatPipeline.new_cue_tracker()
-				var res := CombatPipeline.resolve_aoe_events(state, cells, 1, player, str(unit["id"]), "he_mortar", false, true, false, false, false, tracker, events, Callable(self, "draw_cards"))
-				events.append({
-					"type": "MORTAR_RESULT",
-					"observer": player,
-					"attacker": player,
-					"pos": Contracts.vec_to_arr(target),
-					"enemy_hit_count": int(res["enemy_hit_count"]),
-					"audio_cue": int(tracker["cue"]),
-					"layered_shield_tail": bool(tracker["layered_shield_tail"])
-				})
+			var tracker := CombatPipeline.new_cue_tracker()
+			# Burn ONLY applies to targets already spotted by Ping (red circle) or Identified (true sight)!
+			var res := CombatPipeline.resolve_aoe_events(state, cells, 1, player, str(unit["id"]), "he_mortar", false, true, false, false, false, tracker, events, Callable(self, "draw_cards"), true)
+			events.append({
+				"type": "MORTAR_RESULT",
+				"observer": player,
+				"attacker": player,
+				"pos": Contracts.vec_to_arr(target),
+				"enemy_hit_count": int(res["enemy_hit_count"]),
+				"audio_cue": int(tracker["cue"]),
+				"layered_shield_tail": bool(tracker["layered_shield_tail"])
+			})
 		"ap_sniper":
 			var dvec := Contracts.arr_to_vec(cmd.get("dir", [-1, 0]))
 			var cur: Vector2i = unit["pos"]
@@ -968,18 +968,18 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 					break
 				var units_here := IntelManager.get_units_at(state, cur)
 				if not units_here.is_empty():
-					# Pierces Attach to hit Host directly
+					# Pierces Attach to hit Host directly; blocked by DEF-03 5x5 ranged umbrella!
 					var host: Dictionary = units_here[0]
 					for u in units_here:
 						if str(u.get("attached_to", "")) == "":
 							host = u
 							break
-					var res := CombatPipeline.apply_hit_to_unit(state, host, 2, player, str(unit["id"]), "skill", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
+					var res := CombatPipeline.apply_hit_to_unit(state, host, 2, player, str(unit["id"]), "ranged_skill", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
 					if int(host["owner"]) == enemy and bool(res["killed"]) and str(host["def_id"]) == "CMD-01":
 						grazed = false
 					break
-			# Forced self-ping ignoring Cloak
-			IntelManager.add_ping(state, enemy, unit["pos"], 1, true, 1, events)
+			# Forced self-ping (respects own Cloak!)
+			IntelManager.add_ping(state, enemy, unit["pos"], 1, false, 1, events)
 			if grazed and not CombatPipeline.find_commander(state, enemy).is_empty():
 				events.append({ "type": "GRAZE", "observer": -1, "graze": true, "pos": Contracts.vec_to_arr(e_cmd_pos), "audio_cue": Contracts.AudioCue.GRAZE_HEARTBEAT })
 			events.append({
@@ -994,24 +994,23 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 			var cells := BoardGeo.get_area_3x3(target)
 			var box := IntelManager.add_noise(state, enemy, unit["pos"], 1, 1)
 			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
-			var turret := CombatPipeline.check_aps_intercept(state, player, str(unit["id"]), cells, target, false, events)
-			if turret.is_empty():
-				var tracker := CombatPipeline.new_cue_tracker()
-				CombatPipeline.resolve_aoe_events(state, cells, 1, player, str(unit["id"]), "skill", true, false, true, false, false, tracker, events, Callable(self, "draw_cards"))
-				events.append({
-					"type": "BLIND_FIRE_AUDIO",
-					"observer": player,
-					"attacker": player,
-					"pos": Contracts.vec_to_arr(target),
-					"audio_cue": int(tracker["cue"]),
-					"layered_shield_tail": bool(tracker["layered_shield_tail"])
-				})
+			var tracker := CombatPipeline.new_cue_tracker()
+			CombatPipeline.resolve_aoe_events(state, cells, 1, player, str(unit["id"]), "ranged_skill", true, false, true, false, false, tracker, events, Callable(self, "draw_cards"))
+			events.append({
+				"type": "BLIND_FIRE_AUDIO",
+				"observer": player,
+				"attacker": player,
+				"pos": Contracts.vec_to_arr(target),
+				"audio_cue": int(tracker["cue"]),
+				"layered_shield_tail": bool(tracker["layered_shield_tail"])
+			})
 		"reflect_shield":
 			unit["shield"] = maxi(int(unit["shield"]), 1)
 			unit["shield_turns"] = maxi(int(unit["shield_turns"]), 1)
 			unit["reflect_charges"] = 1
 			unit["reflect_turns"] = 1
 		"wideband_jammer":
+			# Hidden 3x3 anti-recon zone (invisible to enemy & emits ZERO noise!)
 			state["zones"].append({
 				"id": "Z_%d" % int(state["next_uid"]),
 				"type": "jammer",
@@ -1020,24 +1019,27 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				"turns_left": 2
 			})
 			state["next_uid"] = int(state["next_uid"]) + 1
-			var box := IntelManager.add_noise(state, enemy, unit["pos"], 2, 1)
-			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 2 })
+			for zc in BoardGeo.get_area_3x3(unit["pos"]):
+				for au in IntelManager.get_units_at(state, zc, player):
+					IntelManager.clear_enemy_intel_for_unit(state, au)
 		"aps_vigilance":
+			# Persistent 5x5 ranged damage immunity umbrella until next supply phase
 			unit["aps_vigilant"] = true
 			unit["aps_turns"] = 1
 		"claymore_mine":
 			_place_mine(player, str(unit["id"]), target, events)
 		"drone_repair":
+			# REWORKED SUP-02: Silent Tactical Resupply Drone (3 BW / CD 2, range 2):
+			# Heal +2 HP, grant +1 Shield (2 rounds), cleanse ALL debuffs, and RESET target ally's skill CD to 0!
 			var ally := _pick_ally_at(target, player)
 			if not ally.is_empty():
-				if not bool(ally["statuses"].get("crippled", false)):
-					ally["hp"] = mini(int(ally["max_hp"]), int(ally["hp"]) + 2)
-				ally["statuses"]["burn"] = 0
-				ally["statuses"]["crippled"] = false
-				var box := IntelManager.add_noise(state, enemy, target, 1, 1)
-				events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
+				_cleanse_all_debuffs(ally)
+				ally["hp"] = mini(int(ally["max_hp"]), int(ally["hp"]) + 2)
+				ally["shield"] = maxi(int(ally["shield"]), 1)
+				ally["shield_turns"] = maxi(int(ally["shield_turns"]), 2)
+				ally["cd"] = 0
 		"rappel_relay":
-			# ACTIVE SKILL (NOT PASSIVE): All allies within 5x5 (d_inf <= 2) INCLUDING SUP-03 herself get FREE MOVE (0 BW) + 1 extra move this turn!
+			# ACTIVE SKILL: All allies within 5x5 (d_inf <= 2) INCLUDING SUP-03 herself get 0 BW free move + 1 extra move + full debuff cleanse!
 			var origin_r: Vector2i = unit["pos"]
 			for uid_r in state["units"].keys():
 				var au: Dictionary = state["units"][uid_r]
@@ -1046,7 +1048,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 						au["free_move_turns"] = 1
 						au["extra_moves"] = int(au.get("extra_moves", 0)) + 1
 						au["extra_move_max_dist"] = 0
-						au["statuses"]["crippled"] = false
+						_cleanse_all_debuffs(au)
 		"df_dual_band":
 			_exec_df_dual_band(player, unit, events)
 		"sar_strip_scan":
@@ -1054,15 +1056,15 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 			var origin: Vector2i = unit["pos"]
 			for i in range(8):
 				var cell := Vector2i(origin.x, i) if axis == "row" else Vector2i(i, origin.y)
-				var rev := IntelManager.add_identified(state, player, cell, true, 1, events)
+				var rev := IntelManager.add_identified(state, player, cell, false, 1, events)
 				if not IntelManager.is_passive_disabled(state, unit):
 					for eu in rev:
 						IntelManager.add_mark(state, player, eu, 2)
-			# Forced self-identify ignoring Cloak
-			IntelManager.add_identified(state, enemy, origin, true, 1, events)
+			# Self-expose (respects own Cloak!)
+			IntelManager.add_identified(state, enemy, origin, false, 1, events)
 		"em_tag":
 			var victim := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
-			if not victim.is_empty():
+			if not victim.is_empty() and not IntelManager.is_unit_cloaked(state, victim):
 				IntelManager.add_tracked(state, player, victim, 2)
 				if not IntelManager.is_passive_disabled(state, unit):
 					IntelManager.add_mark(state, player, victim, 2)
@@ -1071,14 +1073,14 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 1)
 				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": false, "refund_bw": 1 })
 		"shadow_blink":
+			# AST-04: 2 dmg + 1-turn Burn melee blink strike (bypasses DEF-03 ranged immunity!)
 			var tracker := CombatPipeline.new_cue_tracker()
 			var victim := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
 			if not victim.is_empty():
-				CombatPipeline.apply_hit_to_unit(state, victim, 2, player, str(unit["id"]), "skill", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
+				CombatPipeline.apply_hit_to_unit(state, victim, 2, player, str(unit["id"]), "melee_skill", false, true, false, false, tracker, events, Callable(self, "draw_cards"))
 			else:
 				CombatPipeline.record_cue(tracker, Contracts.AudioCue.EMPTY_WHIFF)
-			# Forced self-ping at origin after blink-back
-			IntelManager.add_ping(state, enemy, unit["pos"], 1, true, 1, events)
+			IntelManager.add_ping(state, enemy, unit["pos"], 1, false, 1, events)
 			events.append({
 				"type": "BLIND_FIRE_AUDIO",
 				"observer": player,
@@ -1107,7 +1109,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				if int(vu.get("hp", 0)) <= 0:
 					continue
 				var vpos: Vector2i = vu["pos"]
-				CombatPipeline.apply_hit_to_unit(state, vu, 1, player, str(unit["id"]), "skill", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
+				CombatPipeline.apply_hit_to_unit(state, vu, 1, player, str(unit["id"]), "melee_skill", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
 				if int(vu.get("hp", 0)) > 0:
 					var push_dir := Vector2i(signi(vpos.x - origin.x), signi(vpos.y - origin.y))
 					var push_dest := vpos + push_dir
@@ -1133,19 +1135,23 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				"layered_shield_tail": bool(tracker["layered_shield_tail"])
 			})
 		"tac_extraction":
+			# SUP-04: 3x3 (9-cell) formation teleport! All 8 surrounding unstunned allies + self warp together!
 			var origin: Vector2i = unit["pos"]
 			var escort_entries: Array = []
-			for d in BoardGeo.ORTH_DIRS:
-				var adj := origin + d
-				if BoardGeo.in_bounds(adj):
-					for ally_u in IntelManager.get_units_at(state, adj, player):
-						if str(ally_u["id"]) != str(unit["id"]) and not bool(ally_u["statuses"].get("stunned", false)):
-							escort_entries.append({"unit": ally_u, "delta": d})
-							break
+			for dr in range(-1, 2):
+				for dc in range(-1, 2):
+					if dr == 0 and dc == 0:
+						continue
+					var d := Vector2i(dr, dc)
+					var adj := origin + d
+					if BoardGeo.in_bounds(adj):
+						for ally_u in IntelManager.get_units_at(state, adj, player):
+							if str(ally_u["id"]) != str(unit["id"]) and not bool(ally_u["statuses"].get("stunned", false)):
+								escort_entries.append({"unit": ally_u, "delta": d})
 			var enemy_at_t := IntelManager.get_units_at(state, target, enemy)
 			if not enemy_at_t.is_empty():
 				IntelManager.add_ping(state, player, target, enemy_at_t.size(), true, 1, events)
-				IntelManager.add_ping(state, enemy, origin, 1, true, 1, events)
+				IntelManager.add_ping(state, enemy, origin, 1, false, 1, events)
 				events.append({ "type": "CONTACT_COLLISION", "observer": -1, "pos": Contracts.vec_to_arr(target) })
 			else:
 				_detach_unit(unit)
@@ -1197,7 +1203,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 							if not IntelManager.is_unit_cloaked(state, eu):
 								IntelManager.add_mark(state, player, eu, 2)
 			var center_victim := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
-			if not center_victim.is_empty():
+			if not center_victim.is_empty() and not IntelManager.is_unit_cloaked(state, center_victim):
 				center_victim["statuses"]["jammed"] = true
 			events.append({
 				"type": "RELAY_PULSE",
@@ -1207,7 +1213,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				"audio_cue": Contracts.AudioCue.RELAY_PULSE
 			})
 		"em_siphon":
-			# AST-05: 5x5 nova 1 dmg to all enemies -> heal 1 HP & refund 1 BW per enemy hit!
+			# AST-05: 5x5 nova 1 dmg to all enemies -> heal +1 HP per hit & refund +1 BW per 2 enemies hit!
 			var origin_es: Vector2i = unit["pos"]
 			var tracker_es := CombatPipeline.new_cue_tracker()
 			var hits := 0
@@ -1217,12 +1223,15 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				if int(eu["owner"]) == enemy and int(eu.get("hp", 0)) > 0 and BoardGeo.d_inf(origin_es, eu["pos"]) <= 2:
 					targets_es.append(eu)
 			for eu in targets_es:
-				hits += 1
-				CombatPipeline.apply_hit_to_unit(state, eu, 1, player, str(unit["id"]), "skill", false, false, false, false, tracker_es, events, Callable(self, "draw_cards"))
+				var hres_es := CombatPipeline.apply_hit_to_unit(state, eu, 1, player, str(unit["id"]), "ranged_skill", false, false, false, false, tracker_es, events, Callable(self, "draw_cards"))
+				if not bool(hres_es.get("aps_blocked", false)):
+					hits += 1
 			if hits > 0:
 				if not bool(unit["statuses"].get("crippled", false)):
 					unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + hits)
-				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + hits)
+				var bw_refund: int = hits / 2
+				if bw_refund > 0:
+					p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + bw_refund)
 			events.append({
 				"type": "BLIND_FIRE_AUDIO",
 				"observer": player,
@@ -1232,32 +1241,39 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				"layered_shield_tail": bool(tracker_es["layered_shield_tail"])
 			})
 		"chrono_anchor":
-			# DEF-05: Place 2-turn Chrono-Anchor Shield on 1 ally within 3 tiles!
+			# DEF-05: 4 BW / CD 2 -> Place 2-turn Chrono-Anchor Shield on 1 ally within 3 tiles!
 			var ally_ca := _pick_ally_at(target, player)
 			if not ally_ca.is_empty():
 				ally_ca["chrono_shield_turns"] = 2
 		"med_sweep_wave":
-			# SUP-05: 3x3 heal all allies +2 HP, clear burn/jam, and identify enemies inside 3x3!
+			# SUP-05: 3x3 heal all allies +2 HP, cleanse ALL debuffs, and identify non-cloaked enemies inside 3x3!
 			var cells_ms := BoardGeo.get_area_3x3(unit["pos"])
 			for mc in cells_ms:
 				for au in IntelManager.get_units_at(state, mc, player):
-					if not bool(au["statuses"].get("crippled", false)):
-						au["hp"] = mini(int(au["max_hp"]), int(au["hp"]) + 2)
-					au["statuses"]["burn"] = 0
-					au["statuses"]["jammed"] = false
+					_cleanse_all_debuffs(au)
+					au["hp"] = mini(int(au["max_hp"]), int(au["hp"]) + 2)
 				IntelManager.add_identified(state, player, mc, false, 1, events)
 		"remote_jam_lock":
-			# RCN-05: 5-tile range jam + ping + mark (refund 1 BW if empty)
+			# RCN-05: 5-tile range jam + ping + mark (respects anti-recon cloak; miss refunds 1 BW)
 			var victim_rj := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
-			if not victim_rj.is_empty():
+			if not victim_rj.is_empty() and not IntelManager.is_unit_cloaked(state, victim_rj):
 				victim_rj["statuses"]["jammed"] = true
-				IntelManager.add_ping(state, player, target, 1, true, 1, events)
+				IntelManager.add_ping(state, player, target, 1, false, 1, events)
 				if not IntelManager.is_passive_disabled(state, unit):
 					IntelManager.add_mark(state, player, victim_rj, 2)
 				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": true, "refund_bw": 0 })
 			else:
 				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 1)
 				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": false, "refund_bw": 1 })
+
+func _cleanse_all_debuffs(unit: Dictionary) -> void:
+	var st: Dictionary = unit.get("statuses", {})
+	st["burn"] = 0
+	st["crippled"] = false
+	st["stunned"] = false
+	st["jammed"] = false
+	st["marked_by"] = {}
+	IntelManager.remove_tracked_for_unit(state, unit)
 
 func _exec_df_dual_band(player: int, unit: Dictionary, events: Array) -> void:
 	var enemy := 1 - player
@@ -1313,17 +1329,7 @@ func _exec_df_dual_band(player: int, unit: Dictionary, events: Array) -> void:
 		})
 
 func _place_mine(owner: int, creator_id: String, pos: Vector2i, events: Array) -> void:
-	# Enforce max 3 mines per engineer (remove oldest)
-	var own_mines: Array = []
-	for m in state["mines"]:
-		if int(m["owner"]) == owner and str(m.get("creator_id", "")) == creator_id:
-			own_mines.append(m)
-	if own_mines.size() >= 3:
-		own_mines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return int(a["created_seq"]) < int(b["created_seq"])
-		)
-		_remove_mine_by_id(str(own_mines[0]["id"]))
-	# Check if enemies currently stand on pos -> instant detonate
+	# Unlimited mines per engineer!
 	var enemy := 1 - owner
 	var enemies := IntelManager.get_units_at(state, pos, enemy)
 	if not enemies.is_empty():
@@ -1338,7 +1344,7 @@ func _place_mine(owner: int, creator_id: String, pos: Vector2i, events: Array) -
 		var tracker := CombatPipeline.new_cue_tracker()
 		for eu in enemies:
 			CombatPipeline.apply_hit_to_unit(state, eu, 2, owner, creator_id, "mine", false, false, true, false, tracker, events, Callable(self, "draw_cards"))
-			IntelManager.add_ping(state, owner, pos, 1, true, 1, events)
+			IntelManager.add_ping(state, owner, pos, 1, false, 1, events)
 		return
 	state["last_mine_seq"] = int(state["last_mine_seq"]) + 1
 	state["mines"].append({
@@ -1362,18 +1368,19 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 	events.append({ "type": "CARD_PLAYED", "observer": -1, "player": player, "card_id": cid, "target": Contracts.vec_to_arr(target) })
 
 	match cid:
-		"CRD-01": # Orbital Omniscan (8 BW | GLOBAL): True-sight identify & ping ALL enemy units!
+		"CRD-01": # Orbital Omniscan (7 BW | GLOBAL): Identify & ping ALL non-cloaked enemy units!
 			for uid in state["units"].keys():
 				var u: Dictionary = state["units"][uid]
 				if int(u["owner"]) == enemy and int(u.get("hp", 0)) > 0:
-					IntelManager.add_ping(state, player, u["pos"], 1, true, 1, events)
-					IntelManager.add_identified(state, player, u["pos"], true, 1, events)
-		"CRD-02": # Global Optical Cloak (6 BW | GLOBAL): All allied units enter anti-recon Cloak this round!
+					IntelManager.add_ping(state, player, u["pos"], 1, false, 1, events)
+					IntelManager.add_identified(state, player, u["pos"], false, 1, events)
+		"CRD-02": # Global Optical Cloak (6 BW | GLOBAL): All allied units enter anti-recon Cloak (beats Ping & True Sight!) and wipe enemy locks!
 			for uid in state["units"].keys():
 				var u: Dictionary = state["units"][uid]
 				if int(u["owner"]) == player and int(u.get("hp", 0)) > 0:
 					u["statuses"]["cloak_turns"] = maxi(int(u["statuses"].get("cloak_turns", 0)), 1)
-		"CRD-03": # Global Neural Collapse (7 BW | GLOBAL): All enemies jammed + crippled, silence + clear enemy mines & decoys!
+					IntelManager.clear_enemy_intel_for_unit(state, u)
+		"CRD-03": # Global Neural Collapse (6 BW | GLOBAL): All enemies jammed + crippled, silence + clear enemy mines & decoys!
 			state["players"][enemy]["global_silence"] = 1
 			state["players"][enemy]["suppress_next_supply_relay_bw"] = true
 			for uid in state["units"].keys():
@@ -1392,7 +1399,7 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 					enemy_decoy_cells.append(d["pos"])
 			for dc in enemy_decoy_cells:
 				IntelManager.destroy_decoys_at(state, enemy, dc, events)
-		"CRD-04": # Chronos Telemetry Rewind (7 BW | GLOBAL): Rewind all alive allies to 2 rounds ago!
+		"CRD-04": # Chronos Telemetry Rewind (6 BW | GLOBAL): Rewind all alive allies to 2 rounds ago + cleanse ALL debuffs!
 			var target_round := maxi(1, int(state["round"]) - 2)
 			var allies_rw: Array[Dictionary] = []
 			for uid in state["units"].keys():
@@ -1414,12 +1421,8 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 						u["pos"] = rpos
 						events.append({ "type": "UNIT_MOVED", "observer": -1, "owner": player, "unit_id": str(u["id"]), "from": Contracts.vec_to_arr(old_p), "to": Contracts.vec_to_arr(rpos), "collided": false })
 					u["hp"] = mini(int(u["max_hp"]), maxi(int(u["hp"]), int(chosen.get("hp", u["hp"]))))
-				u["statuses"]["burn"] = 0
-				u["statuses"]["crippled"] = false
-				u["statuses"]["stunned"] = false
-				u["statuses"]["jammed"] = false
-				IntelManager.remove_tracked_for_unit(state, u)
-		"CRD-05": # Dual Air-Bridge Rift (6 BW | MULTI_CELL_2): Link any 2 non-wall cells globally for 2 rounds!
+				_cleanse_all_debuffs(u)
+		"CRD-05": # Dual Air-Bridge Rift (5 BW | MULTI_CELL_2): Link any 2 non-wall cells globally for 2 rounds!
 			var t2 := Contracts.arr_to_vec(cmd.get("target2", Vector2i(7 - target.x, 7 - target.y)))
 			state["rifts"].append({
 				"id": "R_%d" % int(state["next_uid"]),
@@ -1429,7 +1432,7 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 				"turns_left": 2
 			})
 			state["next_uid"] = int(state["next_uid"]) + 1
-		"CRD-06": # Laser Containment Wall (6 BW | ROW_OR_COL): 5-cell energy wall blocking moves & rays for 2 rounds!
+		"CRD-06": # Laser Containment Wall (5 BW | ROW_OR_COL): 5-cell energy wall blocking moves & rays for 2 rounds!
 			var axis := str(cmd.get("axis", "row"))
 			var wall_cells: Array[Vector2i] = []
 			for wc in BoardGeo.get_wall_line_5(target, axis):
@@ -1442,12 +1445,10 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 				"turns_left": 2
 			})
 			state["next_uid"] = int(state["next_uid"]) + 1
-		"CRD-07": # Theater Cataclysm 4x4 (9 BW | AREA_4X4): Immediate 2 dmg + burn + ping (APS reduces to 1 dmg)!
+		"CRD-07": # Theater Cataclysm 4x4 (9 BW | AREA_4X4): 2 dmg + burn + ping (allies inside DEF-03 5x5 umbrella are immune!)
 			var cells := BoardGeo.get_area_4x4(target)
-			var turret := CombatPipeline.check_aps_intercept(state, player, "", cells, target, true, events)
-			var dmg := 1 if not turret.is_empty() else 2
 			var tracker := CombatPipeline.new_cue_tracker()
-			CombatPipeline.resolve_aoe_events(state, cells, dmg, player, "", "airstrike", false, true, false, false, true, tracker, events, Callable(self, "draw_cards"))
+			CombatPipeline.resolve_aoe_events(state, cells, 2, player, "", "airstrike", false, true, false, false, true, tracker, events, Callable(self, "draw_cards"))
 			events.append({
 				"type": "BLIND_FIRE_AUDIO",
 				"observer": player,
@@ -1456,7 +1457,7 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 				"audio_cue": int(tracker["cue"]),
 				"layered_shield_tail": bool(tracker["layered_shield_tail"])
 			})
-		"CRD-08": # Quadrant Phase Inversion (8 BW | QUADRANT_SWAP): Swap all units & mines between 2 quadrants!
+		"CRD-08": # Quadrant Phase Inversion (6 BW | QUADRANT_SWAP): Swap all units & mines between 2 quadrants!
 			var q1 := BoardGeo.get_quadrant_idx(target)
 			var q2 := BoardGeo.get_quadrant_idx(Contracts.arr_to_vec(cmd.get("target2", Vector2i(7 - target.x, 7 - target.y))))
 			if q1 == q2:
@@ -1487,13 +1488,13 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 					var src_m := o1 if mq == q1 else o2
 					var dst_m := o2 if mq == q1 else o1
 					m["pos"] = dst_m + (mp - src_m)
-		"CRD-09": # Orbital Precision Kinetic Rod (8 BW | CELL): Global 3 true dmg piercing attach & shields + stun!
+		"CRD-09": # Orbital Precision Kinetic Rod (7 BW | CELL): Global 3 true dmg piercing attach & shields + stun (blocked by DEF-03 5x5 umbrella!)
 			var tracker_r := CombatPipeline.new_cue_tracker()
 			var victim_r := CombatPipeline.resolve_single_target_unit(state, target, enemy, true)
 			if not victim_r.is_empty():
-				CombatPipeline.apply_hit_to_unit(state, victim_r, 3, player, "", "card", true, false, true, false, tracker_r, events, Callable(self, "draw_cards"))
-				if int(victim_r.get("hp", 0)) > 0:
-					IntelManager.add_ping(state, player, target, 1, true, 1, events)
+				var hres_r := CombatPipeline.apply_hit_to_unit(state, victim_r, 3, player, "", "card", true, false, true, false, tracker_r, events, Callable(self, "draw_cards"))
+				if int(victim_r.get("hp", 0)) > 0 and not bool(hres_r.get("aps_blocked", false)):
+					IntelManager.add_ping(state, player, target, 1, false, 1, events)
 			else:
 				CombatPipeline.record_cue(tracker_r, Contracts.AudioCue.EMPTY_WHIFF)
 			events.append({
@@ -1504,18 +1505,14 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 				"audio_cue": int(tracker_r["cue"]),
 				"layered_shield_tail": bool(tracker_r["layered_shield_tail"])
 			})
-		"CRD-10": # Theater Nanite Overhaul (9 BW | GLOBAL): All allies +3 HP, +1 shield, purge all debuffs!
+		"CRD-10": # Theater Nanite Overhaul (8 BW | GLOBAL): All allies +3 HP, +1 shield, cleanse ALL debuffs!
 			for uid in state["units"].keys():
 				var u: Dictionary = state["units"][uid]
 				if int(u["owner"]) == player and int(u.get("hp", 0)) > 0:
+					_cleanse_all_debuffs(u)
 					u["hp"] = mini(int(u["max_hp"]), int(u["hp"]) + 3)
 					u["shield"] = maxi(int(u["shield"]), 1)
 					u["shield_turns"] = maxi(int(u["shield_turns"]), 2)
-					u["statuses"]["burn"] = 0
-					u["statuses"]["crippled"] = false
-					u["statuses"]["stunned"] = false
-					u["statuses"]["jammed"] = false
-					IntelManager.remove_tracked_for_unit(state, u)
 
 func resolve_end_of_turn(events: Array) -> void:
 	if int(state["phase"]) == Contracts.Phase.GAME_OVER:
@@ -1562,13 +1559,13 @@ func resolve_end_of_turn(events: Array) -> void:
 					has_valid_capturer = true
 					break
 		if has_valid_capturer:
-			IntelManager.add_ping(state, enemy, rpos, units_on_relay.size(), true, 1, events)
+			IntelManager.add_ping(state, enemy, rpos, units_on_relay.size(), false, 1, events)
 			p["pending_relay_bw"] = int(p.get("pending_relay_bw", 0)) + 1
 			var new_streak := int(p["relay_streaks"].get(rkey, 0)) + 1
 			if new_streak >= 2:
 				p["relay_streaks"][rkey] = 0
 				var e_cmd := CombatPipeline.find_commander(state, enemy)
-				if not e_cmd.is_empty():
+				if not e_cmd.is_empty() and not IntelManager.is_unit_cloaked(state, e_cmd):
 					var sector := BoardGeo.quantize_df_sector(rpos, e_cmd["pos"])
 					IntelManager.add_df_sector(state, cur, rpos, sector, 1, 1)
 					events.append({
@@ -1583,6 +1580,22 @@ func resolve_end_of_turn(events: Array) -> void:
 				p["relay_streaks"][rkey] = new_streak
 		else:
 			p["relay_streaks"][rkey] = 0
+
+	# STEP B.1.5: Burn ticks at END of victim's turn (gives 1 full turn to cleanse!)
+	var burn_targets: Array[Dictionary] = []
+	var cur_turn_c := int(state.get("turn_counter", 0))
+	for uid in state["units"].keys():
+		var u: Dictionary = state["units"][uid]
+		if int(u["owner"]) == cur and int(u["hp"]) > 0 and int(u["statuses"].get("burn", 0)) > 0:
+			if int(u["statuses"].get("burn_applied_turn", -1)) < cur_turn_c:
+				burn_targets.append(u)
+	var burn_tracker := CombatPipeline.new_cue_tracker()
+	for bu in burn_targets:
+		if int(bu.get("hp", 0)) > 0:
+			CombatPipeline.apply_hit_to_unit(state, bu, 1, enemy, "", "burn", false, false, false, false, burn_tracker, events, Callable(self, "draw_cards"))
+			if int(bu.get("hp", 0)) > 0:
+				IntelManager.add_ping(state, enemy, bu["pos"], 1, false, 1, events)
+				bu["statuses"]["burn"] = maxi(0, int(bu["statuses"]["burn"]) - 1)
 
 	# STEP B.2: Shrink Zone true damage & forced Ping
 	var round_num := int(state["round"])
@@ -1689,8 +1702,8 @@ func _run_supply_phase(player: int, events: Array) -> void:
 			keep_tw.append(tw)
 	state["temp_walls"] = keep_tw
 
-	# Tick unit cooldowns, shields, chrono shield, reflect, APS, cloak, Burn, and record Chronos history
-	var burning_units: Array[Dictionary] = []
+	# Tick unit cooldowns, shields, chrono shield, reflect, APS, cloak, and record Chronos history
+	# (Burn ticks at END of victim's turn in resolve_end_of_turn so victims always get 1 full turn to cleanse!)
 	for uid in state["units"].keys():
 		var u: Dictionary = state["units"][uid]
 		if int(u["owner"]) != player or int(u["hp"]) <= 0:
@@ -1718,16 +1731,6 @@ func _run_supply_phase(player: int, events: Array) -> void:
 		if hist.size() > 5:
 			hist.pop_front()
 		u["history"] = hist
-		if int(u["statuses"].get("burn", 0)) > 0:
-			burning_units.append(u)
-
-	var tracker := CombatPipeline.new_cue_tracker()
-	for bu in burning_units:
-		if int(bu.get("hp", 0)) > 0:
-			CombatPipeline.apply_hit_to_unit(state, bu, 1, enemy, "", "burn", false, false, false, false, tracker, events, Callable(self, "draw_cards"))
-			if int(bu.get("hp", 0)) > 0:
-				IntelManager.add_ping(state, enemy, bu["pos"], 1, true, 1, events)
-				bu["statuses"]["burn"] = maxi(0, int(bu["statuses"]["burn"]) - 1)
 
 	# Trigger alive unjammed/unstunned Recon Sapper supply radar
 	for uid in state["units"].keys():

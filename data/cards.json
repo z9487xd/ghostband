@@ -2,7 +2,7 @@
   "CRD-01": {
     "id": "CRD-01",
     "callsign": "CRD-01",
-    "bw_cost": 8,
+    "bw_cost": 7,
     "target_mode": "GLOBAL",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -22,7 +22,7 @@
   "CRD-03": {
     "id": "CRD-03",
     "callsign": "CRD-03",
-    "bw_cost": 7,
+    "bw_cost": 6,
     "target_mode": "GLOBAL",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -32,7 +32,7 @@
   "CRD-04": {
     "id": "CRD-04",
     "callsign": "CRD-04",
-    "bw_cost": 7,
+    "bw_cost": 6,
     "target_mode": "GLOBAL",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -42,7 +42,7 @@
   "CRD-05": {
     "id": "CRD-05",
     "callsign": "CRD-05",
-    "bw_cost": 6,
+    "bw_cost": 5,
     "target_mode": "MULTI_CELL_2",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -52,7 +52,7 @@
   "CRD-06": {
     "id": "CRD-06",
     "callsign": "CRD-06",
-    "bw_cost": 6,
+    "bw_cost": 5,
     "target_mode": "ROW_OR_COL",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -72,7 +72,7 @@
   "CRD-08": {
     "id": "CRD-08",
     "callsign": "CRD-08",
-    "bw_cost": 8,
+    "bw_cost": 6,
     "target_mode": "QUADRANT_SWAP",
     "aps_interceptable": false,
     "deck_copies": 2,
@@ -82,9 +82,9 @@
   "CRD-09": {
     "id": "CRD-09",
     "callsign": "CRD-09",
-    "bw_cost": 8,
+    "bw_cost": 7,
     "target_mode": "CELL",
-    "aps_interceptable": false,
+    "aps_interceptable": true,
     "deck_copies": 2,
     "name_key": "card.CRD-09.name",
     "desc_key": "card.CRD-09.desc"
@@ -92,7 +92,7 @@
   "CRD-10": {
     "id": "CRD-10",
     "callsign": "CRD-10",
-    "bw_cost": 9,
+    "bw_cost": 8,
     "target_mode": "GLOBAL",
     "aps_interceptable": false,
     "deck_copies": 2,

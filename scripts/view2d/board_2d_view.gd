@@ -553,8 +553,11 @@ func play_events(events: Array, audio_cues: Array) -> void:
 		# Trigger real sprite-sheet animations on board tokens!
 		if etype == "UNIT_MOVED":
 			var m_uid := str(ev.get("unit_id", ""))
+			var to_c := Contracts.arr_to_vec(ev.get("to", [-1, -1]))
 			if _unit_tokens.has(m_uid):
-				(_unit_tokens[m_uid] as UnitSprite2D).play_move_hop(Contracts.arr_to_vec(ev.get("to", [-1, -1])))
+				var mtok := _unit_tokens[m_uid] as UnitSprite2D
+				if mtok != null and (not mtok.is_walking() or mtok.grid_pos != to_c):
+					mtok.play_walk_path(mtok.grid_pos, to_c, false, Callable(self, "_play_footstep_sfx"))
 		elif etype in ["BASIC_ATTACK", "SKILL_CAST"]:
 			var from_c := Contracts.arr_to_vec(ev.get("from", [-1, -1]))
 			var to_c := Contracts.arr_to_vec(ev.get("to", [-1, -1]))
@@ -646,38 +649,65 @@ func _play_event_firing_sfx(ev: Dictionary) -> bool:
 	if etype == "SKILL_CAST":
 		var sk := str(ev.get("skill_id", ""))
 		match sk:
-			"ap_sniper", "shadow_blink":
+			"shadow_blink":
+				audio_ctrl.play_named("sfx_blade_slash.wav", 0.0)
+				return true
+			"ap_sniper":
 				audio_ctrl.play_named("sfx_sniper_shot.wav", 0.0)
 				return true
 			"he_mortar", "shock_ram":
 				audio_ctrl.play_named("sfx_mortar_fire.wav", 0.0)
 				return true
+			"em_siphon":
+				audio_ctrl.play_named("sfx_orbital_lance.wav", -1.0)
+				return true
 			"flashbang_breach":
 				audio_ctrl.play_named("sfx_flashbang.wav", 0.0)
 				return true
+			"medic_heal", "drone_repair", "med_sweep_wave":
+				audio_ctrl.play_named("sfx_heal_syringe.wav", -1.0)
+				return false
+			"rappel_relay", "tac_extraction":
+				audio_ctrl.play_named("sfx_grapple_zip.wav", -1.0)
+				return false
+			"chrono_anchor":
+				audio_ctrl.play_named("sfx_chrono_rewind.wav", -1.0)
+				return false
+			"wideband_jammer", "remote_jam_lock":
+				audio_ctrl.play_named("sfx_emp_overload.wav", -1.5)
+				return false
 			"df_dual_band", "sar_strip_scan", "cmd_scan", "em_tag", "high_alt_sweep":
 				audio_ctrl.play_named("sfx_df_ping.wav", -1.0)
 				return false
-			"reflect_shield", "wideband_jammer", "aps_vigilance", "tac_extraction":
-				audio_ctrl.play_named("sfx_aps_intercept.wav", -2.0)
+			"reflect_shield", "aps_vigilance":
+				audio_ctrl.play_named("sfx_aps_intercept.wav", -1.5)
+				return false
+			"claymore_mine":
+				audio_ctrl.play_named("sfx_mine_detonate.wav", -2.5)
 				return false
 			_:
-				audio_ctrl.play_named("sfx_ui_click.wav", -1.0)
+				audio_ctrl.play_named("sfx_relay_capture.wav", -2.0)
 				return false
 	if etype == "CARD_PLAYED":
 		var cid := str(ev.get("card_id", ""))
 		match cid:
-			"CRD-06":
-				audio_ctrl.play_named("sfx_shield_shatter.wav", 1.0)
+			"CRD-03", "CRD-06":
+				audio_ctrl.play_named("sfx_emp_overload.wav", 0.0)
 				return true
-			"CRD-07":
-				audio_ctrl.play_named("sfx_airstrike_alert.wav", 0.0)
+			"CRD-04", "CRD-05", "CRD-08":
+				audio_ctrl.play_named("sfx_chrono_rewind.wav", 0.0)
+				return false
+			"CRD-07", "CRD-09":
+				audio_ctrl.play_named("sfx_orbital_lance.wav", 0.0)
 				return true
-			"CRD-01", "CRD-05", "CRD-10":
+			"CRD-10":
+				audio_ctrl.play_named("sfx_heal_syringe.wav", 0.0)
+				return false
+			"CRD-01":
 				audio_ctrl.play_named("sfx_df_ping.wav", -1.0)
 				return false
 			_:
-				audio_ctrl.play_named("sfx_ui_click.wav", -1.0)
+				audio_ctrl.play_named("sfx_relay_capture.wav", -1.0)
 				return false
 	if etype == "APS_INTERCEPT":
 		audio_ctrl.play_named("sfx_aps_intercept.wav", 0.0)
@@ -685,8 +715,6 @@ func _play_event_firing_sfx(ev: Dictionary) -> bool:
 		audio_ctrl.play_named("sfx_mine_detonate.wav", 0.0)
 	elif etype == "AIRSTRIKE_DETONATE":
 		audio_ctrl.play_named("sfx_mortar_fire.wav", 1.0)
-	elif etype == "UNIT_MOVED":
-		audio_ctrl.play_named("sfx_ui_click.wav", -8.0)
 	return false
 
 
@@ -869,12 +897,14 @@ func world_to_cell(world_pos: Vector2) -> Vector2i:
 	return View2DContracts.local_to_cell(world_pos)
 
 
+func _play_footstep_sfx() -> void:
+	if audio_ctrl != null and audio_ctrl.has_method("play_named"):
+		audio_ctrl.call("play_named", "sfx_footstep.wav", -4.0)
+
+
 func _sync_units(snapshot: Dictionary) -> void:
 	if units_root == null:
 		return
-	for c in units_root.get_children():
-		c.queue_free()
-	_unit_tokens.clear()
 
 	var observer := int(snapshot.get("observer", 0))
 	var is_god := (observer == Contracts.ViewMode.GOD_VIEW) and snapshot.has("all_units")
@@ -882,6 +912,18 @@ func _sync_units(snapshot: Dictionary) -> void:
 	if not units_list.is_empty() and int(snapshot.get("phase", 0)) >= Contracts.Phase.SUPPLY:
 		clear_deploy_preview()
 
+	# Clear transient identified-enemy tokens; living own/god units are diffed in-place so walking never teleports!
+	var to_remove_id: Array[String] = []
+	for k in _unit_tokens.keys():
+		if str(k).begins_with("ID_ENEMY_"):
+			to_remove_id.append(str(k))
+	for rk in to_remove_id:
+		var old_tok: UnitSprite2D = _unit_tokens.get(rk, null) as UnitSprite2D
+		if old_tok != null and is_instance_valid(old_tok):
+			old_tok.queue_free()
+		_unit_tokens.erase(rk)
+
+	var seen_ids: Dictionary = {}
 	var fallback_owner := observer if observer <= 1 else 0
 	for u in units_list:
 		if not (u is Dictionary):
@@ -889,8 +931,9 @@ func _sync_units(snapshot: Dictionary) -> void:
 		var uid := str(u.get("id", ""))
 		var def_id := str(u.get("def_id", "REG-01"))
 		var pos := Contracts.arr_to_vec(u.get("pos", [-1, -1]))
-		if pos.x < 0:
+		if pos.x < 0 or uid.is_empty():
 			continue
+		seen_ids[uid] = true
 		var unit_owner := int(u.get("owner", fallback_owner)) if is_god else fallback_owner
 		var hp := int(u.get("hp", 1))
 		var max_hp := int(u.get("max_hp", hp))
@@ -903,26 +946,53 @@ func _sync_units(snapshot: Dictionary) -> void:
 			offset = Vector2(18.0, 2.0)
 		elif has_attached:
 			offset = Vector2(-18.0, -2.0)
+		var fm_turns := int(u.get("free_move_turns", 0))
+		var cs_turns := int(u.get("chrono_shield_turns", 0))
 
-		var tok := UnitSprite2D.new()
-		tok.name = "Unit_%s" % uid
-		units_root.add_child(tok)
-		tok.setup(
-			uid,
-			def_id,
-			unit_owner,
-			pos,
-			hp,
-			max_hp,
-			shield,
-			offset,
-			false,
-			statuses,
-			int(u.get("free_move_turns", 0)),
-			int(u.get("chrono_shield_turns", 0))
-		)
-		tok.set_selected(uid == _selected_unit_id)
-		_unit_tokens[uid] = tok
+		var existing: UnitSprite2D = _unit_tokens.get(uid, null) as UnitSprite2D
+		if existing != null and is_instance_valid(existing) and existing.def_id == def_id and existing.owner_id == unit_owner:
+			var old_pos := existing.grid_pos
+			existing.update_in_place(hp, max_hp, shield, offset, statuses, fm_turns, cs_turns)
+			existing.set_selected(uid == _selected_unit_id)
+			if old_pos != pos and old_pos.x >= 0:
+				var manh := absi(pos.x - old_pos.x) + absi(pos.y - old_pos.y)
+				var cheb := maxi(absi(pos.x - old_pos.x), absi(pos.y - old_pos.y))
+				var is_leap := (def_id == "AST-04" and manh == 3 and cheb == 2) or (cheb > 2)
+				existing.play_walk_path(old_pos, pos, is_leap, Callable(self, "_play_footstep_sfx"))
+		else:
+			if existing != null and is_instance_valid(existing):
+				existing.queue_free()
+			var tok := UnitSprite2D.new()
+			tok.name = "Unit_%s" % uid
+			units_root.add_child(tok)
+			tok.setup(
+				uid,
+				def_id,
+				unit_owner,
+				pos,
+				hp,
+				max_hp,
+				shield,
+				offset,
+				false,
+				statuses,
+				fm_turns,
+				cs_turns
+			)
+			tok.set_selected(uid == _selected_unit_id)
+			_unit_tokens[uid] = tok
+
+	# Remove units that are no longer alive/present in snapshot
+	var dead_keys: Array[String] = []
+	for k in _unit_tokens.keys():
+		var ks := str(k)
+		if not seen_ids.has(ks):
+			dead_keys.append(ks)
+	for dk in dead_keys:
+		var dtok: UnitSprite2D = _unit_tokens.get(dk, null) as UnitSprite2D
+		if dtok != null and is_instance_valid(dtok):
+			dtok.queue_free()
+		_unit_tokens.erase(dk)
 
 	# In God-View all living units of both teams are already rendered above.
 	if is_god:

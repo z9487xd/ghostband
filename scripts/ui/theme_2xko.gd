@@ -61,6 +61,24 @@ static func build_theme() -> Theme:
 	t.set_stylebox("normal", "LineEdit", make_box(COL_BG, Color("#29384D"), 2, 2, 10, 6, 4))
 	t.set_stylebox("focus", "LineEdit", make_box(COL_BG, COL_TEAL, 2, 2, 10, 6, 6))
 
+	# 100% solid opaque global tooltip box for every skill, button, and tactical card hover!
+	var tip_sb := StyleBoxFlat.new()
+	tip_sb.bg_color = Color(0.052, 0.068, 0.098, 1.0)
+	tip_sb.border_color = COL_GOLD
+	tip_sb.set_border_width_all(3)
+	tip_sb.border_width_left = 6
+	tip_sb.set_corner_radius_all(3)
+	tip_sb.content_margin_left = 12
+	tip_sb.content_margin_right = 12
+	tip_sb.content_margin_top = 9
+	tip_sb.content_margin_bottom = 9
+	tip_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.88)
+	tip_sb.shadow_size = 10
+	tip_sb.shadow_offset = Vector2(3, 5)
+	t.set_stylebox("panel", "TooltipPanel", tip_sb)
+	t.set_color("font_color", "TooltipLabel", COL_IVORY)
+	t.set_font_size("font_size", "TooltipLabel", 14)
+
 	_cached_theme = t
 	return t
 

@@ -348,15 +348,19 @@ func _position_near(screen_pos: Vector2) -> void:
 
 func _apply_comic_style() -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.075, 0.098, 0.133, 0.96)
-	sb.border_color = View2DContracts.COL_INK
+	sb.bg_color = Color(0.052, 0.068, 0.098, 1.0)
+	sb.border_color = Color("#F2B705")
 	sb.set_border_width_all(3)
+	sb.border_width_left = 5
 	sb.border_width_bottom = 5
 	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.88)
+	sb.shadow_size = 12
+	sb.shadow_offset = Vector2(4, 6)
 	add_theme_stylebox_override("panel", sb)
 
 func _build_ui() -> void:

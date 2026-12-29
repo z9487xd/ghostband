@@ -35,6 +35,8 @@ var _anim_frame_col: int = 0
 var _idle_phase: float = 0.0
 var _has_free_move: bool = false
 var _has_chrono_shield: bool = false
+var _base_attached_offset: Vector2 = Vector2.ZERO
+var _is_walking: bool = false
 
 
 func setup(
@@ -57,6 +59,8 @@ func setup(
 	grid_pos = p_grid_pos
 	is_identified_enemy = p_identified_enemy
 	is_attached = attached_offset.length_squared() > 1.0
+	_base_attached_offset = attached_offset
+	_is_walking = false
 	_idle_phase = float(abs(p_unit_id.hash()) % 100) * 0.02
 
 	position = View2DContracts.cell_to_local(grid_pos)
@@ -319,16 +323,154 @@ func update_statuses(statuses: Dictionary) -> void:
 
 
 func play_move_hop(target_cell: Vector2i) -> void:
-	var dest := View2DContracts.cell_to_local(target_cell)
-	if _sprite != null and absf(dest.x - position.x) > 4.0:
-		_sprite.flip_h = (dest.x < position.x)
-	grid_pos = target_cell
-	z_index = 10 + grid_pos.x
+	play_walk_path(grid_pos, target_cell, false, Callable())
+
+
+func is_walking() -> bool:
+	return _is_walking
+
+
+func update_in_place(
+	hp: int,
+	max_hp: int,
+	shield: int,
+	attached_offset: Vector2,
+	statuses: Dictionary,
+	free_move_turns: int,
+	chrono_shield_turns: int
+) -> void:
+	_base_attached_offset = attached_offset
+	is_attached = attached_offset.length_squared() > 1.0
+	if _body_pivot != null and not _is_walking:
+		_body_pivot.position = attached_offset
+	if _sprite != null:
+		_sprite.scale = Vector2(0.37, 0.37) if is_attached else Vector2(0.42, 0.42)
+	if _pip_root != null:
+		_pip_root.position = attached_offset + Vector2(0.0, -44.0)
+	if is_attached:
+		if _link_line == null:
+			_link_line = Line2D.new()
+			_link_line.name = "AttachLink"
+			_link_line.width = 3.0
+			_link_line.default_color = View2DContracts.COL_P1_ACCENT if owner_id == 0 else View2DContracts.COL_P2_MAIN
+			add_child(_link_line)
+		_link_line.visible = true
+		_link_line.points = PackedVector2Array([Vector2(0.0, 26.0), attached_offset + Vector2(0.0, 26.0)])
+	elif _link_line != null:
+		_link_line.visible = false
+	update_vitals(hp, max_hp, shield)
+	update_statuses(statuses)
+	update_buffs(free_move_turns, chrono_shield_turns)
+
+
+func _spawn_footstep_dust(world_pos: Vector2) -> void:
+	var par := get_parent()
+	if par == null:
+		return
+	for i in range(2):
+		var puff := Polygon2D.new()
+		var ox := -10.0 + float(i) * 20.0
+		puff.position = world_pos + Vector2(ox, 24.0)
+		puff.color = Color(0.84, 0.88, 0.92, 0.72)
+		puff.polygon = PackedVector2Array([
+			Vector2(-7, -3), Vector2(0, -8), Vector2(8, -3), Vector2(6, 5), Vector2(-6, 5)
+		])
+		puff.z_index = z_index - 1
+		par.add_child(puff)
+		var tw := par.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(puff, "position", puff.position + Vector2(ox * 0.9, -10.0), 0.24)
+		tw.tween_property(puff, "scale", Vector2(1.8, 1.4), 0.24)
+		tw.tween_property(puff, "modulate:a", 0.0, 0.24)
+		tw.chain().tween_callback(puff.queue_free)
+
+
+func play_walk_path(from_cell: Vector2i, to_cell: Vector2i, is_leap: bool = false, step_cb: Callable = Callable()) -> void:
+	if from_cell == to_cell:
+		position = View2DContracts.cell_to_local(to_cell)
+		grid_pos = to_cell
+		return
+
+	var start_pos := position
+	var end_pos := View2DContracts.cell_to_local(to_cell)
+	if _sprite != null and absf(end_pos.x - start_pos.x) > 4.0:
+		_sprite.flip_h = (end_pos.x < start_pos.x)
+
+	grid_pos = to_cell
+	_is_walking = true
 	_set_anim_state(AnimState.MOVE)
 	_kill_tween()
 	_tween = create_tween()
-	_tween.tween_property(self, "position", dest, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween.tween_callback(func() -> void: _set_anim_state(AnimState.IDLE))
+
+	if is_leap:
+		# Acrobatic Knight-jump / tactical leap with parabolic height arc
+		var leap_dur := 0.34
+		_spawn_footstep_dust(start_pos)
+		if step_cb.is_valid():
+			step_cb.call()
+		_tween.set_parallel(true)
+		_tween.tween_property(self, "position", end_pos, leap_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		if _body_pivot != null:
+			var jump_tw := create_tween()
+			jump_tw.tween_property(_body_pivot, "position:y", _base_attached_offset.y - 36.0, leap_dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			jump_tw.tween_property(_body_pivot, "position:y", _base_attached_offset.y, leap_dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_tween.chain().tween_callback(func() -> void:
+			z_index = 10 + grid_pos.x
+			_is_walking = false
+			if _body_pivot != null:
+				_body_pivot.position = _base_attached_offset
+			_spawn_footstep_dust(end_pos)
+			if step_cb.is_valid():
+				step_cb.call()
+			_set_anim_state(AnimState.IDLE)
+		)
+		return
+
+	# Step-by-step tile walking path (never teleports!)
+	var dr := to_cell.x - from_cell.x
+	var dc := to_cell.y - from_cell.y
+	var n_steps := maxi(1, maxi(absi(dr), absi(dc)))
+	var waypoints: Array[Vector2i] = []
+	for s in range(1, n_steps + 1):
+		var frac := float(s) / float(n_steps)
+		var wc := Vector2i(
+			from_cell.x + int(round(float(dr) * frac)),
+			from_cell.y + int(round(float(dc) * frac))
+		)
+		if waypoints.is_empty() or waypoints[waypoints.size() - 1] != wc:
+			waypoints.append(wc)
+	if waypoints.is_empty() or waypoints[waypoints.size() - 1] != to_cell:
+		waypoints.append(to_cell)
+
+	var step_dur := 0.175
+	var prev_world := start_pos
+	for wcell in waypoints:
+		var next_world := View2DContracts.cell_to_local(wcell)
+		var step_pos_capture := prev_world
+		var w_row := wcell.x
+		_tween.tween_callback(func() -> void:
+			if _sprite != null and absf(next_world.x - position.x) > 4.0:
+				_sprite.flip_h = (next_world.x < position.x)
+			z_index = 10 + w_row
+			_spawn_footstep_dust(step_pos_capture)
+			if step_cb.is_valid():
+				step_cb.call()
+			if _body_pivot != null:
+				var bob := create_tween()
+				bob.tween_property(_body_pivot, "position:y", _base_attached_offset.y - 12.0, step_dur * 0.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				bob.tween_property(_body_pivot, "position:y", _base_attached_offset.y, step_dur * 0.52).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		)
+		_tween.tween_property(self, "position", next_world, step_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		prev_world = next_world
+
+	_tween.tween_callback(func() -> void:
+		position = end_pos
+		z_index = 10 + grid_pos.x
+		_is_walking = false
+		if _body_pivot != null:
+			_body_pivot.position = _base_attached_offset
+		_set_anim_state(AnimState.IDLE)
+	)
 
 
 func play_action_anim(target_cell: Vector2i = Vector2i(-1, -1)) -> void:

@@ -148,7 +148,7 @@ func run() -> Dictionary:
 			missing_shaders += 1
 	_check(missing_shaders == 0, "All 8 comic + 2XKO .gdshader files exist (missing=%d)" % missing_shaders)
 
-	# 4b. 8 externally hand-crafted 2XKO painterly VFX flipbooks + 2 bespoke UI backdrops
+	# 4b. All 26 externally hand-crafted 2XKO painterly VFX flipbooks + 2 bespoke UI backdrops
 	var missing_2xko := 0
 	for fx in [
 		"vfx_2xko_slash.png",
@@ -159,6 +159,24 @@ func run() -> Dictionary:
 		"vfx_2xko_shield.png",
 		"vfx_2xko_vortex.png",
 		"vfx_2xko_impact_frames.png",
+		"vfx_2xko_scope.png",
+		"vfx_2xko_bullet_pierce.png",
+		"vfx_2xko_syringe.png",
+		"vfx_2xko_mortar_shell.png",
+		"vfx_2xko_flashbang.png",
+		"vfx_2xko_claymore.png",
+		"vfx_2xko_drone_drop.png",
+		"vfx_2xko_grapple_zip.png",
+		"vfx_2xko_compass_df.png",
+		"vfx_2xko_radar_strip.png",
+		"vfx_2xko_em_tag.png",
+		"vfx_2xko_shock_ram.png",
+		"vfx_2xko_aps_flak.png",
+		"vfx_2xko_clock_rewind.png",
+		"vfx_2xko_cloak_prism.png",
+		"vfx_2xko_satellite.png",
+		"vfx_2xko_laser_wall.png",
+		"vfx_2xko_quad_swap.png",
 	]:
 		var fp: String = "res://assets/vfx/2xko/" + str(fx)
 		if not FileAccess.file_exists(fp):
@@ -169,16 +187,30 @@ func run() -> Dictionary:
 		if not FileAccess.file_exists(bp):
 			print("    [MISSING] %s" % bp)
 			missing_2xko += 1
-	_check(missing_2xko == 0, "All 8 2XKO VFX flipbooks + 2 UI backdrops exist (missing=%d)" % missing_2xko)
+	_check(missing_2xko == 0, "All 26 2XKO VFX flipbooks + 2 UI backdrops exist (missing=%d)" % missing_2xko)
 
-	# 5. 16 required WAV audio files
+	# 5. All 24 studio WAV audio files (16 core + 8 2XKO/footstep SFX)
 	var missing_audio := 0
 	for a in REQUIRED_AUDIO:
 		var p := "res://assets/audio/" + a
 		if not FileAccess.file_exists(p):
 			print("    [MISSING] %s" % p)
 			missing_audio += 1
-	_check(missing_audio == 0, "All 16 required .wav audio files exist (missing=%d)" % missing_audio)
+	for a2 in [
+		"sfx_super_flash.wav",
+		"sfx_blade_slash.wav",
+		"sfx_heal_syringe.wav",
+		"sfx_emp_overload.wav",
+		"sfx_chrono_rewind.wav",
+		"sfx_orbital_lance.wav",
+		"sfx_grapple_zip.wav",
+		"sfx_footstep.wav",
+	]:
+		var p2: String = "res://assets/audio/" + str(a2)
+		if not FileAccess.file_exists(p2):
+			print("    [MISSING] %s" % p2)
+			missing_audio += 1
+	_check(missing_audio == 0, "All 24 studio .wav audio files exist (missing=%d)" % missing_audio)
 
 	# 6. CJK fonts
 	var has_font := FileAccess.file_exists("res://assets/fonts/msjh.ttc") or FileAccess.file_exists("res://assets/fonts/msjhbd.ttc")

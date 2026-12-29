@@ -2,10 +2,11 @@ class_name CutInOverlay2D
 extends CanvasLayer
 
 # 2XKO-Grade Level 3 Super Cut-In Engine for GHOSTBAND.
-# Powered by hand-crafted procedural painterly 2XKO flipbooks (assets/vfx/2xko/*.png),
-# GPU 3-step cel-ramp + halftone shader (vfx_2xko_cel.gdshader),
+# Powered by 26 externally hand-crafted painterly 2XKO flipbooks (assets/vfx/2xko/*.png),
+# GPU 3-step cel-ramp + comic halftone shader (vfx_2xko_cel.gdshader),
 # full-screen RGB chromatic aberration + radial zoom-blur post-processing (cutin_2xko_post.gdshader),
-# and true 2-frame monochrome Sakuga Impact Frames. Zero AI images. Pure ASCII.
+# and 33 individually choreographed bespoke Cut-In scenes (one unique visual identity per skill/card).
+# Zero AI images. Pure ASCII. Matches exact original duration (2.45s normal / 1.15s fast).
 
 signal cutin_finished(cutin_key: String)
 
@@ -84,9 +85,9 @@ const KEY_PALETTES := {
 	"cutin_cmd_cloak": [Color("#2EC4B6"), Color("#0A2F38"), Color("#38BDF8")],
 	"cutin_ast_01": [Color("#F94144"), Color("#4A0F19"), Color("#F9C74F")],
 	"cutin_ast_02": [Color("#E63946"), Color("#3B0A18"), Color("#FFF6D6")],
-	"cutin_ast_03": [Color("#F97316"), Color("#451A08"), Color("#38BDF8")],
+	"cutin_ast_03": [Color("#F9C74F"), Color("#452A08"), Color("#38BDF8")],
 	"cutin_ast_04": [Color("#F43F5E"), Color("#42091E"), Color("#F2B705")],
-	"cutin_ast_05": [Color("#F43F5E"), Color("#2E0E3A"), Color("#38BDF8")],
+	"cutin_ast_05": [Color("#EC4899"), Color("#2E0E3A"), Color("#38BDF8")],
 	"cutin_def_01": [Color("#38BDF8"), Color("#0C2847"), Color("#F2B705")],
 	"cutin_def_02": [Color("#818CF8"), Color("#1E1B4B"), Color("#38BDF8")],
 	"cutin_def_03": [Color("#38BDF8"), Color("#0D253F"), Color("#F97316")],
@@ -107,8 +108,8 @@ const KEY_PALETTES := {
 	"cutin_crd_02": [Color("#2EC4B6"), Color("#0A2C34"), Color("#38BDF8")],
 	"cutin_crd_03": [Color("#A855F7"), Color("#2A0B3B"), Color("#F43F5E")],
 	"cutin_crd_04": [Color("#38BDF8"), Color("#0D1E45"), Color("#F2B705")],
-	"cutin_crd_05": [Color("#A855F7"), Color("#1F0D3D"), Color("#38BDF8")],
-	"cutin_crd_emp": [Color("#E63946"), Color("#3B0A16"), Color("#F2B705")],
+	"cutin_crd_05": [Color("#A855F7"), Color("#1F0D3D"), Color("#2EC4B6")],
+	"cutin_crd_emp": [Color("#F43F5E"), Color("#3B0A16"), Color("#F2B705")],
 	"cutin_crd_airstrike": [Color("#F94144"), Color("#420D18"), Color("#F9C74F")],
 	"cutin_crd_08": [Color("#F59E0B"), Color("#422008"), Color("#38BDF8")],
 	"cutin_crd_09": [Color("#F59E0B"), Color("#4A140B"), Color("#38BDF8")],
@@ -116,42 +117,42 @@ const KEY_PALETTES := {
 	"cutin_support": [Color("#34D399"), Color("#0A3429"), Color("#38BDF8")]
 }
 
-# Maps each Cut-In to its tailored 2XKO multi-layer Ultimate choreography archetype
-const KEY_ARCHETYPE := {
-	"cutin_ast_04": "SLASH_BARRAGE",
-	"cutin_def_04": "SLASH_BARRAGE",
-	"cutin_crd_09": "ORBITAL_LANCE",
-	"cutin_ast_02": "ORBITAL_LANCE",
-	"cutin_rcn_05": "ORBITAL_LANCE",
-	"cutin_crd_airstrike": "CARPET_CATACLYSM",
-	"cutin_ast_01": "CARPET_CATACLYSM",
-	"cutin_ast_03": "CARPET_CATACLYSM",
-	"cutin_sup_01": "CARPET_CATACLYSM",
-	"cutin_sup_03": "MOBILITY_RUSH",
-	"cutin_sup_04": "MOBILITY_RUSH",
-	"cutin_crd_04": "CHRONO_VORTEX",
-	"cutin_crd_05": "CHRONO_VORTEX",
-	"cutin_crd_08": "CHRONO_VORTEX",
-	"cutin_def_05": "CHRONO_VORTEX",
-	"cutin_ast_05": "CHRONO_VORTEX",
-	"cutin_crd_03": "EMP_SHATTER",
-	"cutin_crd_emp": "EMP_SHATTER",
-	"cutin_def_02": "EMP_SHATTER",
-	"cutin_rcn_04": "EMP_SHATTER",
-	"cutin_def_01": "FORTRESS_AEGIS",
-	"cutin_def_03": "FORTRESS_AEGIS",
-	"cutin_crd_02": "FORTRESS_AEGIS",
-	"cutin_crd_10": "FORTRESS_AEGIS",
-	"cutin_sup_02": "FORTRESS_AEGIS",
-	"cutin_sup_05": "FORTRESS_AEGIS",
-	"cutin_reg_02": "FORTRESS_AEGIS",
-	"cutin_cmd_cloak": "FORTRESS_AEGIS",
-	"cutin_support": "FORTRESS_AEGIS",
-	"cutin_cmd_scan": "OMNISCAN_LOCK",
-	"cutin_crd_01": "OMNISCAN_LOCK",
-	"cutin_rcn_01": "OMNISCAN_LOCK",
-	"cutin_rcn_02": "OMNISCAN_LOCK",
-	"cutin_rcn_03": "OMNISCAN_LOCK"
+# Thematic Act 0 Flash + Act 1 Strike + Act 3 Wipe VFX per Cut-In (NO universal blade slash!)
+const KEY_THEMES := {
+	"cutin_cmd_scan": ["satellite", "radar", "radar_strip", 2],
+	"cutin_cmd_cloak": ["cloak_prism", "cloak_prism", "cloak_prism", 1],
+	"cutin_reg_02": ["syringe", "syringe", "syringe", 2],
+	"cutin_ast_01": ["mortar_shell", "mortar_shell", "shock_ram", 1],
+	"cutin_ast_02": ["scope", "bullet_pierce", "bullet_pierce", 0],
+	"cutin_ast_03": ["flashbang", "flashbang", "flashbang", 2],
+	"cutin_ast_04": ["slash", "slash", "slash", 0],
+	"cutin_ast_05": ["vortex", "emp", "vortex", 3],
+	"cutin_def_01": ["shield", "shield", "shield", 1],
+	"cutin_def_02": ["cloak_prism", "emp", "cloak_prism", 3],
+	"cutin_def_03": ["aps_flak", "aps_flak", "radar", 1],
+	"cutin_def_04": ["shock_ram", "shock_ram", "shock_ram", 1],
+	"cutin_def_05": ["clock_rewind", "shield", "clock_rewind", 2],
+	"cutin_sup_01": ["claymore", "claymore", "claymore", 1],
+	"cutin_sup_02": ["drone_drop", "syringe", "drone_drop", 2],
+	"cutin_sup_03": ["grapple_zip", "grapple_zip", "grapple_zip", 0],
+	"cutin_sup_04": ["drone_drop", "beam", "shock_ram", 2],
+	"cutin_sup_05": ["syringe", "radar_strip", "radar_strip", 2],
+	"cutin_rcn_01": ["compass_df", "compass_df", "radar", 2],
+	"cutin_rcn_02": ["radar_strip", "radar_strip", "radar_strip", 0],
+	"cutin_rcn_03": ["em_tag", "em_tag", "radar", 2],
+	"cutin_rcn_04": ["satellite", "em_tag", "radar_strip", 2],
+	"cutin_rcn_05": ["scope", "em_tag", "emp", 3],
+	"cutin_crd_01": ["satellite", "radar_strip", "radar_strip", 2],
+	"cutin_crd_02": ["cloak_prism", "cloak_prism", "cloak_prism", 1],
+	"cutin_crd_03": ["emp", "emp", "emp", 3],
+	"cutin_crd_04": ["clock_rewind", "clock_rewind", "vortex", 2],
+	"cutin_crd_05": ["vortex", "grapple_zip", "vortex", 3],
+	"cutin_crd_emp": ["laser_wall", "laser_wall", "laser_wall", 0],
+	"cutin_crd_airstrike": ["mortar_shell", "mortar_shell", "explosion", 1],
+	"cutin_crd_08": ["quad_swap", "quad_swap", "quad_swap", 2],
+	"cutin_crd_09": ["satellite", "beam", "bullet_pierce", 0],
+	"cutin_crd_10": ["drone_drop", "syringe", "shield", 2],
+	"cutin_support": ["drone_drop", "syringe", "drone_drop", 2]
 }
 
 const VFX_PATHS := {
@@ -162,7 +163,25 @@ const VFX_PATHS := {
 	"radar": "res://assets/vfx/2xko/vfx_2xko_radar.png",
 	"shield": "res://assets/vfx/2xko/vfx_2xko_shield.png",
 	"vortex": "res://assets/vfx/2xko/vfx_2xko_vortex.png",
-	"impact": "res://assets/vfx/2xko/vfx_2xko_impact_frames.png"
+	"impact": "res://assets/vfx/2xko/vfx_2xko_impact_frames.png",
+	"scope": "res://assets/vfx/2xko/vfx_2xko_scope.png",
+	"bullet_pierce": "res://assets/vfx/2xko/vfx_2xko_bullet_pierce.png",
+	"syringe": "res://assets/vfx/2xko/vfx_2xko_syringe.png",
+	"mortar_shell": "res://assets/vfx/2xko/vfx_2xko_mortar_shell.png",
+	"flashbang": "res://assets/vfx/2xko/vfx_2xko_flashbang.png",
+	"claymore": "res://assets/vfx/2xko/vfx_2xko_claymore.png",
+	"drone_drop": "res://assets/vfx/2xko/vfx_2xko_drone_drop.png",
+	"grapple_zip": "res://assets/vfx/2xko/vfx_2xko_grapple_zip.png",
+	"compass_df": "res://assets/vfx/2xko/vfx_2xko_compass_df.png",
+	"radar_strip": "res://assets/vfx/2xko/vfx_2xko_radar_strip.png",
+	"em_tag": "res://assets/vfx/2xko/vfx_2xko_em_tag.png",
+	"shock_ram": "res://assets/vfx/2xko/vfx_2xko_shock_ram.png",
+	"aps_flak": "res://assets/vfx/2xko/vfx_2xko_aps_flak.png",
+	"clock_rewind": "res://assets/vfx/2xko/vfx_2xko_clock_rewind.png",
+	"cloak_prism": "res://assets/vfx/2xko/vfx_2xko_cloak_prism.png",
+	"satellite": "res://assets/vfx/2xko/vfx_2xko_satellite.png",
+	"laser_wall": "res://assets/vfx/2xko/vfx_2xko_laser_wall.png",
+	"quad_swap": "res://assets/vfx/2xko/vfx_2xko_quad_swap.png"
 }
 
 var _vfx_cache: Dictionary = {}
@@ -179,9 +198,10 @@ var _impact_plate: Sprite2D
 var _act3_wipe_vfx: Sprite2D
 var _act3_shutter: Polygon2D
 var _post_rect: ColorRect
+
 var _bar_top: ColorRect
-var _bar_bot: ColorRect
 var _bar_top_line: ColorRect
+var _bar_bot: ColorRect
 var _bar_bot_line: ColorRect
 var _title_panel: PanelContainer
 var _title_label: Label
@@ -199,7 +219,10 @@ var _owner_id: int = 0
 var _col_main: Color = Color("#4CC9F0")
 var _col_shadow: Color = Color("#0D2542")
 var _col_accent: Color = Color("#F2B705")
-var _archetype: String = "SLASH_BARRAGE"
+var _act0_fx: String = "radar"
+var _act1_fx: String = "radar"
+var _act3_fx: String = "radar"
+var _plate_base_idx: int = 0
 
 var _elapsed: float = 0.0
 var _duration: float = 2.45
@@ -244,7 +267,7 @@ func set_audio_controller(ctrl: Node) -> void:
 func _make_cel_mat(c_main: Color, c_shadow: Color, c_accent: Color) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER_VFX_CEL
-	mat.set_shader_parameter("col_core", Color("#FFF9EA"))
+	mat.set_shader_parameter("col_core", Color("#FFFDF5"))
 	mat.set_shader_parameter("col_main", c_main)
 	mat.set_shader_parameter("col_shadow", c_shadow)
 	mat.set_shader_parameter("col_accent", c_accent)
@@ -322,7 +345,6 @@ func _build_shell() -> void:
 	_act2_layer.name = "Act2UltimateClimax"
 	_stage_world.add_child(_act2_layer)
 
-	# Full-screen True 2XKO Monochrome Sakuga Impact Frame Plate!
 	_impact_plate = Sprite2D.new()
 	var imp_tex: Texture2D = _vfx_cache.get("impact", null)
 	if imp_tex != null:
@@ -335,8 +357,7 @@ func _build_shell() -> void:
 	_impact_plate.z_index = 18
 	_stage_world.add_child(_impact_plate)
 
-	# Act 3 Painterly Slash Wipe + Armored Shutter
-	_act3_wipe_vfx = _spawn_flipbook(_stage_world, "slash", Color("#F43F5E"), Color("#180A18"), Color("#FFF6D6"), Vector2(4.2, 3.2), Vector2.ZERO, -18.0)
+	_act3_wipe_vfx = _spawn_flipbook(_stage_world, "radar_strip", Color("#38BDF8"), Color("#0B2A4A"), Color("#F2B705"), Vector2(3.8, 3.0), Vector2.ZERO, 0.0)
 	_act3_wipe_vfx.visible = false
 	_act3_wipe_vfx.z_index = 24
 
@@ -346,7 +367,6 @@ func _build_shell() -> void:
 	_act3_shutter.z_index = 22
 	_stage_world.add_child(_act3_shutter)
 
-	# Full-Screen GPU Chromatic Aberration + Radial Zoom-Blur + Vignette Post-Process!
 	_post_rect = ColorRect.new()
 	_post_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -360,7 +380,6 @@ func _build_shell() -> void:
 	_post_rect.material = pmat
 	_root.add_child(_post_rect)
 
-	# Cinema Letterbox Bars (above post-process so edges stay razor-crisp!)
 	_bar_top = ColorRect.new()
 	_bar_top.color = Color("#05070C")
 	_bar_top.anchor_left = 0.0
@@ -403,7 +422,6 @@ func _build_shell() -> void:
 	_bar_bot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar_bot.add_child(_bar_bot_line)
 
-	# 2XKO Bold Slanted Fighting-Game Super Title Card (bottom-left)
 	_title_panel = PanelContainer.new()
 	_title_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_panel.anchor_left = 0.0
@@ -417,7 +435,7 @@ func _build_shell() -> void:
 	_title_panel.rotation_degrees = -3.0
 	_title_panel.z_index = 65
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.030, 0.042, 0.068, 0.96)
+	sb.bg_color = Color(0.030, 0.042, 0.068, 1.0)
 	sb.border_color = View2DContracts.COL_P1_MAIN
 	sb.set_border_width_all(4)
 	sb.border_width_left = 18
@@ -529,7 +547,12 @@ func play_cutin(cutin_key: String, owner_id: int, title_zh: String, subtitle_zh:
 	_col_main = pal[0]
 	_col_shadow = pal[1]
 	_col_accent = pal[2]
-	_archetype = str(KEY_ARCHETYPE.get(_canonical_key, "SLASH_BARRAGE"))
+
+	var theme_spec: Array = KEY_THEMES.get(_canonical_key, ["radar", "radar", "radar_strip", 2])
+	_act0_fx = str(theme_spec[0])
+	_act1_fx = str(theme_spec[1])
+	_act3_fx = str(theme_spec[2])
+	_plate_base_idx = int(theme_spec[3])
 
 	_is_playing = true
 	_elapsed = 0.0
@@ -538,8 +561,8 @@ func play_cutin(cutin_key: String, owner_id: int, title_zh: String, subtitle_zh:
 	_act1_impact_fired = false
 	_impact_fired = false
 	_shake_amp = 14.0
-	_aberration_amp = 0.016
-	_zoom_blur_amp = 0.012
+	_aberration_amp = 0.015
+	_zoom_blur_amp = 0.011
 	_impact_plate_timer = 0.0
 	_last_capture_p = -1.0
 	visible = true
@@ -557,7 +580,11 @@ func play_cutin(cutin_key: String, owner_id: int, title_zh: String, subtitle_zh:
 	if _bar_bot_line != null:
 		_bar_bot_line.color = _col_accent
 	if _act3_wipe_vfx != null:
+		var wtex: Texture2D = _vfx_cache.get(_act3_fx, _vfx_cache.get("radar_strip", null))
+		if wtex != null:
+			_act3_wipe_vfx.texture = wtex
 		_act3_wipe_vfx.material = _make_cel_mat(_col_main, _col_shadow, _col_accent)
+		_act3_wipe_vfx.rotation_degrees = -16.0 if _act3_fx == "slash" else 0.0
 
 	var sb := _title_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb != null:
@@ -569,170 +596,179 @@ func play_cutin(cutin_key: String, owner_id: int, title_zh: String, subtitle_zh:
 
 	_build_act0_super_flash(_canonical_key, owner_id)
 	_build_act1_hero_strike(_canonical_key, owner_id)
-	_build_act2_2xko_climax(_canonical_key, owner_id)
+	_build_act2_bespoke_climax(_canonical_key, owner_id)
 	_act0_layer.visible = true
 	_act1_layer.visible = false
 	_act2_layer.visible = false
 
-
-# ============================================================================
-# ASSET LOADERS
-# ============================================================================
-
-func _load_unit_tex(slug: String, owner_id: int) -> Texture2D:
-	if slug.is_empty():
-		return null
-	var team := "p1" if owner_id == 0 else "p2"
-	var p := "res://assets/sprites/units/unit_%s_%s.png" % [slug, team]
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+	if _audio_ctrl != null and _audio_ctrl.has_method("play_named"):
+		_audio_ctrl.call("play_named", "sfx_super_flash.wav", -1.5)
 
 
 func _load_unit_sheet_tex(slug: String, owner_id: int) -> Texture2D:
 	if slug.is_empty():
 		return null
-	var team := "p1" if owner_id == 0 else "p2"
-	var p := "res://assets/sprites/units/sheet_%s_%s.png" % [slug, team]
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+	var side := "p1" if owner_id == 0 else "p2"
+	var p := "res://assets/sprites/units/sheet_%s_%s.png" % [slug, side]
+	if ResourceLoader.exists(p):
+		return load(p) as Texture2D
+	var fb := "res://assets/sprites/units/sheet_%s_p1.png" % slug
+	if ResourceLoader.exists(fb):
+		return load(fb) as Texture2D
+	return null
+
+
+func _load_unit_tex(slug: String, owner_id: int) -> Texture2D:
+	if slug.is_empty():
+		return null
+	var side := "p1" if owner_id == 0 else "p2"
+	var p := "res://assets/sprites/units/unit_%s_%s.png" % [slug, side]
+	if ResourceLoader.exists(p):
+		return load(p) as Texture2D
+	var fb := "res://assets/sprites/units/unit_%s_p1.png" % slug
+	if ResourceLoader.exists(fb):
+		return load(fb) as Texture2D
+	return null
 
 
 func _load_portrait_tex(slug: String) -> Texture2D:
 	if slug.is_empty():
 		return null
 	var p := "res://assets/sprites/portraits/portrait_%s.png" % slug
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+	if ResourceLoader.exists(p):
+		return load(p) as Texture2D
+	return null
 
 
 func _load_card_art_tex(key: String) -> Texture2D:
-	var slug := ""
-	match key:
-		"cutin_crd_01": slug = "crd_01"
-		"cutin_crd_02": slug = "crd_02"
-		"cutin_crd_03": slug = "crd_03"
-		"cutin_crd_04": slug = "crd_04"
-		"cutin_crd_05": slug = "crd_05"
-		"cutin_crd_emp": slug = "crd_06"
-		"cutin_crd_airstrike": slug = "crd_07"
-		"cutin_crd_08": slug = "crd_08"
-		"cutin_crd_09": slug = "crd_09"
-		"cutin_crd_10": slug = "crd_10"
+	var cid_map := {
+		"cutin_crd_01": "crd_01",
+		"cutin_crd_02": "crd_02",
+		"cutin_crd_03": "crd_03",
+		"cutin_crd_04": "crd_04",
+		"cutin_crd_05": "crd_05",
+		"cutin_crd_emp": "crd_06",
+		"cutin_crd_airstrike": "crd_07",
+		"cutin_crd_08": "crd_08",
+		"cutin_crd_09": "crd_09",
+		"cutin_crd_10": "crd_10"
+	}
+	var slug := str(cid_map.get(key, ""))
 	if slug.is_empty():
 		return null
 	var p := "res://assets/ui/card_art_%s.png" % slug
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
-
-
-func _make_inked_poly(parent: Node2D, pts: PackedVector2Array, fill_col: Color, ink_w: float = 5.0, ink_col: Color = Color("#06080E")) -> Polygon2D:
-	var p := Polygon2D.new()
-	p.polygon = pts
-	p.color = fill_col
-	parent.add_child(p)
-	if ink_w > 0.0:
-		var l := Line2D.new()
-		l.points = pts
-		l.closed = true
-		l.width = ink_w
-		l.default_color = ink_col
-		p.add_child(l)
-	return p
+	if ResourceLoader.exists(p):
+		return load(p) as Texture2D
+	return null
 
 
 # ============================================================================
-# ACT 0: 2XKO LEVEL-3 SUPER FLASH & GRAFFITI PORTRAIT CUT
+# ACT 0 (0.00..0.14): ROLE-SPECIFIC 2XKO SUPER FLASH (NO GENERIC SLASH!)
 # ============================================================================
 
 func _build_act0_super_flash(key: String, owner_id: int) -> void:
-	var ribbon := Node2D.new()
-	_act0_layer.add_child(ribbon)
+	var band := Node2D.new()
+	band.rotation_degrees = -5.5
+	_act0_layer.add_child(band)
 
-	# Bold slanted dark-ink graffiti strip + vibrant dual accent wedges
-	_make_inked_poly(ribbon, PackedVector2Array([
-		Vector2(-1150, -112), Vector2(1150, -198), Vector2(1150, 112), Vector2(-1150, 198)
-	]), Color(0.025, 0.035, 0.055, 0.96), 8.0, _col_main)
-	_make_inked_poly(ribbon, PackedVector2Array([
-		Vector2(-1150, -96), Vector2(1150, -182), Vector2(1150, -144), Vector2(-1150, -58)
-	]), _col_main, 0.0)
-	_make_inked_poly(ribbon, PackedVector2Array([
-		Vector2(-1150, 134), Vector2(1150, 48), Vector2(1150, 76), Vector2(-1150, 162)
-	]), _col_accent, 0.0)
+	var strip_bg := Polygon2D.new()
+	strip_bg.color = Color("#060911")
+	strip_bg.polygon = PackedVector2Array([
+		Vector2(-1250, -145), Vector2(1250, -145),
+		Vector2(1250, 145), Vector2(-1250, 145)
+	])
+	band.add_child(strip_bg)
 
-	# Explosive painterly 2XKO burst behind the portrait!
-	var bg_vfx_kind := "radar" if _archetype == "OMNISCAN_LOCK" else ("emp" if _archetype in ["EMP_SHATTER", "CHRONO_VORTEX"] else "slash")
-	var bg_vfx := _spawn_flipbook(ribbon, bg_vfx_kind, _col_main, _col_shadow, _col_accent, Vector2(2.4, 2.4), Vector2(40, -10), -12.0)
+	for edge in [[-145.0, _col_main, 22.0], [123.0, _col_accent, 22.0], [-115.0, Color("#FFF9EA"), 5.0], [110.0, Color("#FFF9EA"), 5.0]]:
+		var bar := Polygon2D.new()
+		bar.color = edge[1]
+		var y0: float = float(edge[0])
+		var h: float = float(edge[2])
+		bar.polygon = PackedVector2Array([
+			Vector2(-1250, y0), Vector2(1250, y0),
+			Vector2(1250, y0 + h), Vector2(-1250, y0 + h)
+		])
+		band.add_child(bar)
 
-	# Oversized framed Hero Portrait / Card Art + Chromatic RGB Echo!
-	var card_holder := Node2D.new()
-	card_holder.position = Vector2(-640, -12)
-	ribbon.add_child(card_holder)
-	_make_inked_poly(card_holder, PackedVector2Array([
-		Vector2(-156, -156), Vector2(174, -156), Vector2(156, 156), Vector2(-174, 156)
-	]), Color("#06080E"), 8.0, Color("#FFF9EA"))
+	# Thematic Act 0 flipbook flash matched to the skill's TRUE imagery!
+	var flash_rot := -14.0 if _act0_fx == "slash" else 0.0
+	var fx_behind := _spawn_flipbook(band, _act0_fx, _col_main, _col_shadow, _col_accent, Vector2(2.35, 2.05), Vector2(260, -10), flash_rot)
 
 	var slug := str(KEY_TO_UNIT_SLUG.get(key, ""))
-	var ptex := _load_portrait_tex(slug) if not slug.is_empty() else _load_card_art_tex(key)
+	var ptex := _load_portrait_tex(slug)
+	if ptex == null:
+		ptex = _load_card_art_tex(key)
 	if ptex == null:
 		ptex = _load_unit_tex(slug, owner_id)
-	var ghost_p: Sprite2D = null
+
+	var p_rig := Node2D.new()
+	p_rig.position = Vector2(-560, 0)
+	band.add_child(p_rig)
+
 	if ptex != null:
-		var sz := ptex.get_size()
-		var sc := 284.0 / maxf(1.0, maxf(sz.x, sz.y))
-		ghost_p = Sprite2D.new()
-		ghost_p.texture = ptex
-		ghost_p.scale = Vector2(sc * 1.06, sc * 1.06)
-		ghost_p.position = Vector2(-24, 6)
-		ghost_p.modulate = Color(_col_accent.r, _col_accent.g, _col_accent.b, 0.55)
-		card_holder.add_child(ghost_p)
+		var echo_c := Sprite2D.new()
+		echo_c.texture = ptex
+		echo_c.scale = Vector2(1.48, 1.48)
+		echo_c.position = Vector2(-28, -10)
+		echo_c.modulate = Color(_col_accent.r, _col_accent.g, _col_accent.b, 0.55)
+		p_rig.add_child(echo_c)
 
-		var main_p := Sprite2D.new()
-		main_p.texture = ptex
-		main_p.scale = Vector2(sc, sc)
-		card_holder.add_child(main_p)
+		var echo_m := Sprite2D.new()
+		echo_m.texture = ptex
+		echo_m.scale = Vector2(1.48, 1.48)
+		echo_m.position = Vector2(24, 10)
+		echo_m.modulate = Color(_col_main.r, _col_main.g, _col_main.b, 0.55)
+		p_rig.add_child(echo_m)
 
-	_s0 = {"ribbon": ribbon, "card": card_holder, "ghost": ghost_p, "vfx": bg_vfx}
+		var sp := Sprite2D.new()
+		sp.texture = ptex
+		sp.scale = Vector2(1.48, 1.48)
+		p_rig.add_child(sp)
+
+	_s0 = {"band": band, "prig": p_rig, "fx": fx_behind}
 
 
 func _animate_act0(t0: float) -> void:
-	var ribbon: Node2D = _s0.get("ribbon", null)
-	var card: Node2D = _s0.get("card", null)
-	var ghost: Sprite2D = _s0.get("ghost", null)
-	var vfx: Sprite2D = _s0.get("vfx", null)
-	if ribbon == null:
+	var band: Node2D = _s0.get("band", null)
+	var prig: Node2D = _s0.get("prig", null)
+	var fx: Sprite2D = _s0.get("fx", null)
+	if band == null:
 		return
-	var e := 1.0 - pow(1.0 - clampf(t0, 0.0, 1.0), 3.0)
-	ribbon.scale.y = lerpf(0.06, 1.0, minf(1.0, t0 * 4.5))
-	if card != null:
-		card.position.x = lerpf(-680.0, 30.0, e)
-		card.rotation_degrees = lerpf(-14.0, -3.0, e)
-		card.scale = Vector2.ONE * lerpf(1.22, 1.0, e)
-	if ghost != null:
-		ghost.position.x = lerpf(-58.0, -14.0, e)
-	if vfx != null:
-		vfx.frame = clampi(int(t0 * 6.0), 0, 7)
-		vfx.scale = Vector2.ONE * lerpf(1.6, 2.75, e)
+	var snap := 1.0 - pow(1.0 - clampf(t0 * 1.45, 0.0, 1.0), 4.0)
+	band.scale = Vector2(1.0, lerpf(0.08, 1.0, snap))
+	if prig != null:
+		prig.position.x = lerpf(-680.0, -70.0, snap) + t0 * 65.0
+	if fx != null:
+		fx.frame = clampi(int(t0 * 7.99), 0, 7)
+		fx.position.x = lerpf(360.0, 180.0, t0)
 
 
 # ============================================================================
-# ACT 1: REAL ANIMATED HERO STRIKE + LIVE 2XKO PAINTERLY FLIPBOOK VFX
+# ACT 1 (0.14..0.42): REAL 4x4 ANIMATED HERO STRIKE + ROLE-MATCHED FLIPBOOK
 # ============================================================================
 
 func _build_act1_hero_strike(key: String, owner_id: int) -> void:
-	# Skewed Cold War ink speed runway with bold leading edge
-	_make_inked_poly(_act1_layer, PackedVector2Array([
-		Vector2(-1150, -165), Vector2(1150, -285), Vector2(1150, 175), Vector2(-1150, 295)
-	]), Color(_col_shadow.r * 0.42, _col_shadow.g * 0.42, _col_shadow.b * 0.48, 0.92), 7.0)
+	var stage_slab := Polygon2D.new()
+	stage_slab.color = Color(_col_shadow.r * 0.42, _col_shadow.g * 0.42, _col_shadow.b * 0.52, 0.92)
+	stage_slab.polygon = PackedVector2Array([
+		Vector2(-1150, -170), Vector2(1150, -260),
+		Vector2(1150, 175), Vector2(-1150, 295)
+	])
+	_act1_layer.add_child(stage_slab)
+
 	var top_l := Line2D.new()
 	top_l.width = 7.0
-	top_l.default_color = Color("#FFF9EA")
-	top_l.points = PackedVector2Array([Vector2(-1150, -165), Vector2(1150, -285)])
+	top_l.default_color = _col_main
+	top_l.points = PackedVector2Array([Vector2(-1150, -170), Vector2(1150, -260)])
 	_act1_layer.add_child(top_l)
+
 	var bot_l := Line2D.new()
-	bot_l.width = 10.0
-	bot_l.default_color = _col_main
+	bot_l.width = 7.0
+	bot_l.default_color = _col_accent
 	bot_l.points = PackedVector2Array([Vector2(-1150, 295), Vector2(1150, 175)])
 	_act1_layer.add_child(bot_l)
 
-	# Background charge/energy vortex behind hero!
-	var aura_kind := "vortex" if _archetype == "CHRONO_VORTEX" else ("radar" if _archetype == "OMNISCAN_LOCK" else "emp")
-	var aura_vfx := _spawn_flipbook(_act1_layer, aura_kind, _col_main, _col_shadow, _col_accent, Vector2(1.9, 1.9), Vector2(-40, 20), 0.0)
+	var aura_vfx := _spawn_flipbook(_act1_layer, _act0_fx, _col_main, _col_shadow, _col_accent, Vector2(1.75, 1.75), Vector2(-40, 15), 0.0)
 	aura_vfx.visible = false
 
 	var rig := Node2D.new()
@@ -749,7 +785,6 @@ func _build_act1_hero_strike(key: String, owner_id: int) -> void:
 	var unit_sp: Sprite2D = null
 
 	if tex != null:
-		# Dual chromatic speed afterimages (signature 2XKO tag-fighter feel!)
 		ghost_a = Sprite2D.new()
 		ghost_a.texture = tex
 		if uses_sheet:
@@ -758,7 +793,7 @@ func _build_act1_hero_strike(key: String, owner_id: int) -> void:
 			ghost_a.frame = 4
 		ghost_a.scale = Vector2(1.62, 1.62)
 		ghost_a.position = Vector2(-130, 0)
-		ghost_a.modulate = Color(_col_accent.r, _col_accent.g, _col_accent.b, 0.45)
+		ghost_a.modulate = Color(_col_accent.r, _col_accent.g, _col_accent.b, 0.42)
 		rig.add_child(ghost_a)
 
 		ghost_b = Sprite2D.new()
@@ -769,7 +804,7 @@ func _build_act1_hero_strike(key: String, owner_id: int) -> void:
 			ghost_b.frame = 6
 		ghost_b.scale = Vector2(1.62, 1.62)
 		ghost_b.position = Vector2(-65, 0)
-		ghost_b.modulate = Color(_col_main.r, _col_main.g, _col_main.b, 0.58)
+		ghost_b.modulate = Color(_col_main.r, _col_main.g, _col_main.b, 0.56)
 		rig.add_child(ghost_b)
 
 		unit_sp = Sprite2D.new()
@@ -781,7 +816,6 @@ func _build_act1_hero_strike(key: String, owner_id: int) -> void:
 		unit_sp.scale = Vector2(1.62, 1.62)
 		rig.add_child(unit_sp)
 	else:
-		# Global Tactical Card: giant angled glowing tactical card slamming onto stage!
 		var ctex := _load_card_art_tex(key)
 		if ctex != null:
 			unit_sp = Sprite2D.new()
@@ -789,23 +823,9 @@ func _build_act1_hero_strike(key: String, owner_id: int) -> void:
 			unit_sp.scale = Vector2(1.75, 1.75)
 			rig.add_child(unit_sp)
 
-	# Foreground Strike 2XKO Painterly Flipbook unleashed at frame 9!
-	var strike_kind := "slash"
-	if _archetype == "ORBITAL_LANCE":
-		strike_kind = "beam"
-	elif _archetype == "CARPET_CATACLYSM":
-		strike_kind = "explosion"
-	elif _archetype == "EMP_SHATTER":
-		strike_kind = "emp"
-	elif _archetype == "FORTRESS_AEGIS":
-		strike_kind = "shield"
-	elif _archetype == "OMNISCAN_LOCK":
-		strike_kind = "radar"
-	elif _archetype == "CHRONO_VORTEX":
-		strike_kind = "vortex"
-
-	var strike_rot := 90.0 if strike_kind == "beam" else -16.0
-	var strike_vfx := _spawn_flipbook(rig, strike_kind, _col_main, _col_shadow, _col_accent, Vector2(1.85, 1.85), Vector2(115, -18), strike_rot)
+	var strike_rot := -14.0 if _act1_fx == "slash" else 0.0
+	var strike_off := Vector2(130, -18) if _act1_fx in ["slash", "bullet_pierce", "syringe", "grapple_zip"] else Vector2(80, -25)
+	var strike_vfx := _spawn_flipbook(rig, _act1_fx, _col_main, _col_shadow, _col_accent, Vector2(1.80, 1.80), strike_off, strike_rot)
 	strike_vfx.visible = false
 
 	_s1 = {"rig": rig, "unit": unit_sp, "ga": ghost_a, "gb": ghost_b, "uses_sheet": uses_sheet, "aura": aura_vfx, "strike": strike_vfx}
@@ -823,13 +843,16 @@ func _animate_act1(t1: float) -> void:
 		return
 
 	var e := 1.0 - pow(1.0 - clampf(t1, 0.0, 1.0), 3.0)
-	var lunge_x := lerpf(-480.0, -30.0, e)
+	var lunge_x := lerpf(-480.0, -35.0, e)
+	# Role-specific physical movement curve!
+	var is_sniper_steady := _canonical_key in ["cutin_ast_02", "cutin_rcn_05", "cutin_def_03", "cutin_ast_01"]
+	var is_high_leap := _canonical_key in ["cutin_sup_03", "cutin_ast_04", "cutin_ast_03", "cutin_sup_04"]
 	if t1 >= 0.50:
-		lunge_x += ease(minf(1.0, (t1 - 0.50) * 3.5), 0.25) * 110.0
-	var jump_y := -sin(clampf(t1, 0.0, 1.0) * PI) * (115.0 if _canonical_key in ["cutin_sup_03", "cutin_ast_04"] else 24.0)
+		var push := -35.0 if is_sniper_steady else 115.0
+		lunge_x += ease(minf(1.0, (t1 - 0.50) * 3.5), 0.25) * push
+	var jump_y := -sin(clampf(t1, 0.0, 1.0) * PI) * (120.0 if is_high_leap else (8.0 if is_sniper_steady else 26.0))
 	rig.position = Vector2(lunge_x, 30.0 + jump_y)
 
-	# Drive REAL 4x4 animated unit sprite frames!
 	if uses_sheet and unit_sp != null:
 		var f := 4
 		if t1 < 0.14:
@@ -837,13 +860,13 @@ func _animate_act1(t1: float) -> void:
 		elif t1 < 0.28:
 			f = 6
 		elif t1 < 0.50:
-			f = 8  # ACTION Windup anticipation
+			f = 8
 		elif t1 < 0.78:
-			f = 9  # ACTION Explosive active strike + smear!
+			f = 9
 		elif t1 < 0.90:
-			f = 10 # Follow-through
+			f = 10
 		else:
-			f = 11 # Recovery
+			f = 11
 		unit_sp.frame = f
 		if ga != null:
 			ga.frame = maxi(4, f - 2) if f >= 8 else 4
@@ -855,7 +878,7 @@ func _animate_act1(t1: float) -> void:
 			unit_sp.rotation_degrees = lerpf(-18.0, 4.0, e)
 			unit_sp.scale = Vector2.ONE * lerpf(1.35, 1.95, e)
 		else:
-			var punch := 1.0 + (0.16 if (t1 >= 0.50 and t1 < 0.68) else 0.0)
+			var punch := 1.0 + (0.15 if (t1 >= 0.50 and t1 < 0.68) else 0.0)
 			unit_sp.scale = Vector2(1.62 * punch, 1.62 / sqrt(punch))
 
 	if ga != null:
@@ -863,177 +886,269 @@ func _animate_act1(t1: float) -> void:
 	if gb != null:
 		gb.position.x = lerpf(-95.0, -12.0, e)
 
-	# Anticipation aura flipbook (0.18..0.55)
 	if aura != null:
-		if t1 >= 0.18 and t1 < 0.62:
-			var au := (t1 - 0.18) / 0.44
+		if t1 >= 0.16 and t1 < 0.58:
+			var au := (t1 - 0.16) / 0.42
 			aura.visible = true
-			aura.position = rig.position + Vector2(-10, -10)
+			aura.position = rig.position + Vector2(-15, -10)
 			aura.frame = clampi(int(au * 7.99), 0, 7)
-			aura.scale = Vector2.ONE * lerpf(2.3, 0.85, au)
+			aura.scale = Vector2.ONE * lerpf(2.05, 0.95, au)
 		else:
 			aura.visible = false
 
-	# Active strike 2XKO flipbook (0.48..1.00) + True 1-frame Impact Plate at t1=0.52!
 	if strike != null:
-		if t1 >= 0.48:
-			var su := clampf((t1 - 0.48) / 0.52, 0.0, 1.0)
+		if t1 >= 0.46:
+			var su := clampf((t1 - 0.46) / 0.54, 0.0, 1.0)
 			strike.visible = true
 			strike.frame = clampi(int(su * 7.99), 0, 7)
-			strike.scale = Vector2.ONE * lerpf(1.55, 2.45, ease(su, 0.35))
+			strike.scale = Vector2.ONE * lerpf(1.45, 2.35, ease(su, 0.35))
 		else:
 			strike.visible = false
 
-	if t1 >= 0.52 and not _act1_impact_fired:
+	if t1 >= 0.50 and not _act1_impact_fired:
 		_act1_impact_fired = true
-		_trigger_impact_hit(20.0, 0.018, 0.014, 0.055, 0)
+		_trigger_impact_hit(18.0, 0.016, 0.012, 0.042, _plate_base_idx)
 
 
 # ============================================================================
-# ACT 2: FULL-SCREEN MULTI-LAYER 2XKO ULTIMATE CLIMAX COMPOSITIONS
+# ACT 2 (0.42..0.88): 33 BESPOKE INDIVIDUALLY CHOREOGRAPHED CUT-IN SCENES
 # ============================================================================
 
-func _build_act2_2xko_climax(key: String, owner_id: int) -> void:
-	var layers: Array = []
+func _add_layer(layers: Array, vfx_name: String, c_main: Color, c_shadow: Color, c_accent: Color, t0: float, t1: float, s0: Vector2, s1: Vector2, p0: Vector2 = Vector2.ZERO, p1: Vector2 = Vector2.ZERO, r0: float = 0.0, r1: float = 0.0) -> void:
+	var sp := _spawn_flipbook(_act2_layer, vfx_name, c_main, c_shadow, c_accent, s0, p0, r0)
+	sp.visible = false
+	layers.append({
+		"node": sp, "t0": t0, "t1": t1,
+		"s0": s0, "s1": s1,
+		"p0": p0, "p1": p1,
+		"r0": r0, "r1": r1
+	})
 
-	match _archetype:
-		"SLASH_BARRAGE":
-			# Triple massive staggered 2XKO Yasuo/Darius dry-brush ink crescents + central Yutapon detonation!
-			var s1 := _spawn_flipbook(_act2_layer, "slash", _col_main, _col_shadow, _col_accent, Vector2(2.6, 2.0), Vector2(-110, -55), -26.0)
-			var s2 := _spawn_flipbook(_act2_layer, "slash", _col_accent, _col_shadow, Color("#FFF9EA"), Vector2(2.7, 2.1), Vector2(95, 35), 148.0)
-			var s3 := _spawn_flipbook(_act2_layer, "slash", _col_main, Color("#0A1828"), Color("#38BDF8"), Vector2(3.1, 2.3), Vector2(0, -10), 12.0)
-			var exp := _spawn_flipbook(_act2_layer, "explosion", _col_main, _col_shadow, _col_accent, Vector2(2.5, 2.5), Vector2.ZERO, 0.0)
-			for n in [s1, s2, s3, exp]:
-				n.visible = false
-			layers = [
-				{"node": s1, "t0": 0.00, "t1": 0.52, "s0": Vector2(1.8, 1.4), "s1": Vector2(3.0, 2.3)},
-				{"node": s2, "t0": 0.16, "t1": 0.68, "s0": Vector2(1.9, 1.5), "s1": Vector2(3.1, 2.4)},
-				{"node": s3, "t0": 0.34, "t1": 0.86, "s0": Vector2(2.1, 1.6), "s1": Vector2(3.4, 2.6)},
-				{"node": exp, "t0": 0.48, "t1": 1.00, "s0": Vector2(1.1, 1.1), "s1": Vector2(2.9, 2.9)}
-			]
 
-		"ORBITAL_LANCE":
-			# Target reticle lock -> towering superheated helical plasma lance -> volcanic Yutapon detonation!
-			var is_horiz := (key == "cutin_ast_02" or key == "cutin_rcn_05")
-			var rad := _spawn_flipbook(_act2_layer, "radar", _col_accent, _col_shadow, _col_main, Vector2(2.2, 2.2), Vector2(0, 80 if not is_horiz else 0), 0.0)
-			var beam := _spawn_flipbook(_act2_layer, "beam", _col_main, _col_shadow, _col_accent, Vector2(2.2, 2.6), Vector2.ZERO, 90.0 if is_horiz else 0.0)
-			var exp := _spawn_flipbook(_act2_layer, "explosion", _col_main, _col_shadow, _col_accent, Vector2(2.8, 2.8), Vector2(0, 110 if not is_horiz else 0), 0.0)
-			var emp := _spawn_flipbook(_act2_layer, "emp", _col_accent, _col_shadow, Color("#FFF9EA"), Vector2(2.4, 2.4), Vector2(0, 85 if not is_horiz else 0), 18.0)
-			for n in [rad, beam, exp, emp]:
-				n.visible = false
-			layers = [
-				{"node": rad, "t0": 0.00, "t1": 0.56, "s0": Vector2(3.0, 3.0), "s1": Vector2(1.4, 1.4)},
-				{"node": beam, "t0": 0.28, "t1": 0.94, "s0": Vector2(1.4, 2.8), "s1": Vector2(2.7, 3.0)},
-				{"node": emp, "t0": 0.44, "t1": 0.95, "s0": Vector2(1.2, 1.2), "s1": Vector2(2.9, 2.9)},
-				{"node": exp, "t0": 0.46, "t1": 1.00, "s0": Vector2(1.3, 1.3), "s1": Vector2(3.2, 3.2)}
-			]
+func _build_act2_bespoke_climax(key: String, owner_id: int) -> void:
+	var L: Array = []
+	var cm := _col_main
+	var cs := _col_shadow
+	var ca := _col_accent
+	var cw := Color("#FFFDF5")
+	var hero_dive: Sprite2D = null
 
-		"CARPET_CATACLYSM":
-			# Diagonal bombardment beam streaks -> 4 cascading cel-shaded Yutapon fireballs!
-			var b1 := _spawn_flipbook(_act2_layer, "beam", _col_accent, _col_shadow, _col_main, Vector2(1.2, 2.8), Vector2(-240, -60), 28.0)
-			var b2 := _spawn_flipbook(_act2_layer, "beam", _col_accent, _col_shadow, _col_main, Vector2(1.2, 2.8), Vector2(210, -40), 28.0)
-			var e1 := _spawn_flipbook(_act2_layer, "explosion", _col_main, _col_shadow, _col_accent, Vector2(2.1, 2.1), Vector2(-310, 75), -10.0)
-			var e2 := _spawn_flipbook(_act2_layer, "explosion", _col_main, _col_shadow, _col_accent, Vector2(2.3, 2.3), Vector2(290, 55), 14.0)
-			var e3 := _spawn_flipbook(_act2_layer, "explosion", _col_main, _col_shadow, _col_accent, Vector2(3.0, 3.0), Vector2(0, 15), 0.0)
-			for n in [b1, b2, e1, e2, e3]:
-				n.visible = false
-			layers = [
-				{"node": b1, "t0": 0.00, "t1": 0.45, "s0": Vector2(0.9, 2.5), "s1": Vector2(1.3, 2.9)},
-				{"node": b2, "t0": 0.12, "t1": 0.56, "s0": Vector2(0.9, 2.5), "s1": Vector2(1.3, 2.9)},
-				{"node": e1, "t0": 0.22, "t1": 0.80, "s0": Vector2(1.1, 1.1), "s1": Vector2(2.4, 2.4)},
-				{"node": e2, "t0": 0.34, "t1": 0.90, "s0": Vector2(1.2, 1.2), "s1": Vector2(2.6, 2.6)},
-				{"node": e3, "t0": 0.48, "t1": 1.00, "s0": Vector2(1.4, 1.4), "s1": Vector2(3.3, 3.3)}
-			]
+	match key:
+		# 1. CMD-01 Satellite True-Sight Scan: Spy sat unfolds -> orbital scan beam -> 3x3 lock grid
+		"cutin_cmd_scan":
+			_add_layer(L, "satellite", cm, cs, ca, 0.00, 0.62, Vector2(1.9, 1.9), Vector2(2.6, 2.6), Vector2(0, -140), Vector2(0, -80), -6, 0)
+			_add_layer(L, "radar_strip", ca, cs, cm, 0.24, 0.86, Vector2(2.8, 1.9), Vector2(3.3, 2.2), Vector2(-120, 40), Vector2(120, 40), 0, 0)
+			_add_layer(L, "radar", cm, cs, cw, 0.44, 1.00, Vector2(2.6, 2.6), Vector2(1.6, 1.6), Vector2(0, 35), Vector2(0, 35), 25, 0)
 
-		"MOBILITY_RUSH":
-			# SUP-03 / SUP-04: Holographic 5x5 tactical grid + twin kinetic grapple dry-brush wind slashes + real airborne hero dive!
-			var grid := _spawn_flipbook(_act2_layer, "radar", _col_main, _col_shadow, _col_accent, Vector2(2.8, 1.4), Vector2(0, 95), 0.0)
-			var sw1 := _spawn_flipbook(_act2_layer, "slash", _col_main, _col_shadow, _col_accent, Vector2(3.2, 1.9), Vector2(-60, -35), -14.0)
-			var sw2 := _spawn_flipbook(_act2_layer, "slash", _col_accent, _col_shadow, Color("#FFF9EA"), Vector2(2.9, 1.8), Vector2(70, 35), 166.0)
-			var burst := _spawn_flipbook(_act2_layer, "emp", _col_main, _col_shadow, _col_accent, Vector2(2.5, 2.5), Vector2(130, 10), 0.0)
-			for n in [grid, sw1, sw2, burst]:
-				n.visible = false
-			var hero_dive: Sprite2D = null
-			var slug := str(KEY_TO_UNIT_SLUG.get(key, "sup_03"))
-			var stex := _load_unit_sheet_tex(slug, owner_id)
+		# 2. CMD-01 Optical Stealth Cloak: Cascading active-camo prism tiles -> shimmering stealth shield
+		"cutin_cmd_cloak":
+			_add_layer(L, "cloak_prism", cm, cs, ca, 0.00, 0.85, Vector2(2.6, 2.0), Vector2(3.4, 2.4), Vector2(-80, 0), Vector2(80, 0), 0, 0)
+			_add_layer(L, "cloak_prism", ca, cs, cw, 0.26, 0.96, Vector2(2.8, 2.2), Vector2(3.5, 2.5), Vector2(90, -20), Vector2(-60, 20), 180, 180)
+			_add_layer(L, "shield", cm, cs, ca, 0.42, 1.00, Vector2(1.4, 1.4), Vector2(2.5, 2.5), Vector2.ZERO, Vector2.ZERO, -12, 12)
+
+		# 3. REG-02 Field Medic: Giant stylized field syringe plunging in -> bio-cross & EKG heartbeat wave!
+		"cutin_reg_02":
+			_add_layer(L, "syringe", cm, cs, ca, 0.00, 0.84, Vector2(1.9, 1.9), Vector2(2.85, 2.85), Vector2(140, -90), Vector2(-20, 20), 10, -8)
+			_add_layer(L, "syringe", ca, cs, cw, 0.36, 1.00, Vector2(1.5, 1.5), Vector2(2.4, 2.4), Vector2(-120, 40), Vector2(30, -10), -18, 6)
+			_add_layer(L, "radar", cm, cs, cw, 0.48, 1.00, Vector2(1.1, 1.1), Vector2(2.5, 2.5), Vector2.ZERO, Vector2.ZERO, 0, 20)
+
+		# 4. AST-01 Heavy Mortar: Parabolic 81mm shells screaming down -> triple staggered artillery craters!
+		"cutin_ast_01":
+			_add_layer(L, "mortar_shell", ca, cs, cm, 0.00, 0.60, Vector2(2.2, 2.2), Vector2(2.9, 2.9), Vector2(-60, -100), Vector2(20, 60), -8, 4)
+			_add_layer(L, "explosion", cm, cs, ca, 0.32, 0.86, Vector2(1.1, 1.1), Vector2(2.5, 2.5), Vector2(-240, 65), Vector2(-240, 65), -12, 0)
+			_add_layer(L, "explosion", cm, cs, ca, 0.42, 0.94, Vector2(1.2, 1.2), Vector2(2.7, 2.7), Vector2(230, 50), Vector2(230, 50), 14, 0)
+			_add_layer(L, "explosion", cm, cs, cw, 0.50, 1.00, Vector2(1.4, 1.4), Vector2(3.2, 3.2), Vector2(0, 10), Vector2(0, 10), 0, 0)
+
+		# 5. AST-02 Anti-Materiel Sniper: Telescopic mil-dot scope zeroing in -> AP tungsten round shattering 3 armor plates!
+		"cutin_ast_02":
+			_add_layer(L, "scope", cm, cs, ca, 0.00, 0.54, Vector2(3.1, 3.1), Vector2(1.65, 1.65), Vector2(40, -25), Vector2(0, 0), -18, 0)
+			_add_layer(L, "bullet_pierce", cm, cs, cw, 0.38, 0.98, Vector2(2.1, 1.9), Vector2(3.3, 2.5), Vector2(-220, 0), Vector2(180, 0), 0, 0)
+			_add_layer(L, "beam", ca, cs, cm, 0.46, 0.90, Vector2(0.85, 3.4), Vector2(1.45, 3.6), Vector2.ZERO, Vector2.ZERO, 90, 90)
+
+		# 6. AST-03 Flashbang Breacher: Tumbling M84 stun grenade -> blinding prismatic starburst & tinnitus rings!
+		"cutin_ast_03":
+			_add_layer(L, "flashbang", cm, cs, ca, 0.00, 0.88, Vector2(1.9, 1.9), Vector2(3.2, 3.2), Vector2(-140, 50), Vector2(0, 0), -20, 28)
+			_add_layer(L, "flashbang", ca, cs, cw, 0.40, 1.00, Vector2(1.6, 1.6), Vector2(3.6, 3.6), Vector2(0, 0), Vector2(0, 0), 18, -12)
+			_add_layer(L, "shock_ram", cm, cs, cw, 0.48, 1.00, Vector2(1.4, 1.4), Vector2(3.2, 3.2), Vector2(0, 30), Vector2(0, 30), 0, 0)
+
+		# 7. AST-04 Shadow Blink (ONLY blade slash specialist!): Triple Yasuo/Darius dry-brush ink crescents + shadow pop!
+		"cutin_ast_04":
+			_add_layer(L, "slash", cm, cs, ca, 0.00, 0.54, Vector2(1.9, 1.5), Vector2(3.1, 2.4), Vector2(-120, -60), Vector2(-80, -30), -28, -18)
+			_add_layer(L, "slash", ca, cs, cw, 0.16, 0.68, Vector2(1.9, 1.5), Vector2(3.2, 2.5), Vector2(110, 40), Vector2(70, 20), 152, 142)
+			_add_layer(L, "slash", cm, Color("#0A1828"), Color("#38BDF8"), 0.34, 0.88, Vector2(2.1, 1.6), Vector2(3.5, 2.7), Vector2(0, -10), Vector2(0, -10), 12, 22)
+			_add_layer(L, "explosion", cm, cs, ca, 0.50, 1.00, Vector2(1.2, 1.2), Vector2(2.8, 2.8), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 8. AST-05 EM Siphon Assault: Inward-draining energy vortex -> explosive outward plasma lightning burst!
+		"cutin_ast_05":
+			_add_layer(L, "vortex", cm, cs, ca, 0.00, 0.66, Vector2(3.4, 3.4), Vector2(1.0, 1.0), Vector2.ZERO, Vector2.ZERO, 0, -260)
+			_add_layer(L, "emp", ca, cs, cm, 0.38, 0.96, Vector2(1.4, 1.4), Vector2(3.3, 3.3), Vector2.ZERO, Vector2.ZERO, -10, 25)
+			_add_layer(L, "explosion", cm, cs, cw, 0.50, 1.00, Vector2(1.1, 1.1), Vector2(2.9, 2.9), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 9. DEF-01 Reflect Riot Shield: Enemy projectile absorbed by faceted crystalline hex dome -> counter-voltage arc!
+		"cutin_def_01":
+			_add_layer(L, "bullet_pierce", Color("#F43F5E"), Color("#3B0A18"), cw, 0.00, 0.44, Vector2(1.8, 1.8), Vector2(2.2, 2.2), Vector2(-340, 0), Vector2(-60, 0), 0, 0)
+			_add_layer(L, "shield", cm, cs, ca, 0.14, 0.90, Vector2(1.4, 1.4), Vector2(3.0, 3.0), Vector2(20, 0), Vector2(20, 0), 0, 8)
+			_add_layer(L, "emp", ca, cs, cw, 0.48, 1.00, Vector2(1.3, 1.3), Vector2(3.1, 3.1), Vector2(-80, 0), Vector2(-220, 0), 180, 180)
+
+		# 10. DEF-02 Wideband Jammer Truck: Stealth cloak prism dome + static interference curtain scrambling enemy radar!
+		"cutin_def_02":
+			_add_layer(L, "cloak_prism", cm, cs, ca, 0.00, 0.80, Vector2(2.2, 1.8), Vector2(3.3, 2.4), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "emp", ca, cs, cm, 0.22, 0.92, Vector2(2.6, 2.0), Vector2(3.2, 2.6), Vector2(-180, 0), Vector2(180, 0), 0, 0)
+			_add_layer(L, "shield", cm, cs, ca, 0.42, 1.00, Vector2(1.5, 1.5), Vector2(2.9, 2.9), Vector2.ZERO, Vector2.ZERO, 15, 0)
+
+		# 11. DEF-03 APS Active Intercept Turret: Twin rotary flak streams shredding incoming warheads mid-air!
+		"cutin_def_03":
+			_add_layer(L, "mortar_shell", Color("#F43F5E"), Color("#3B0A18"), ca, 0.00, 0.48, Vector2(1.8, 1.8), Vector2(2.4, 2.4), Vector2(0, -140), Vector2(0, -20), 0, 0)
+			_add_layer(L, "aps_flak", cm, cs, ca, 0.16, 0.88, Vector2(2.1, 2.1), Vector2(3.1, 3.1), Vector2(0, 30), Vector2(0, 0), 0, 0)
+			_add_layer(L, "aps_flak", ca, cs, cw, 0.42, 1.00, Vector2(1.9, 1.9), Vector2(3.3, 3.3), Vector2(-90, -20), Vector2(90, -20), 12, -12)
+
+		# 12. DEF-04 Armored Shock Ram: Seismic bumper slam + triple perspective ground-splitting shockwaves & flying rubble!
+		"cutin_def_04":
+			_add_layer(L, "shock_ram", cm, cs, ca, 0.00, 0.72, Vector2(1.6, 1.6), Vector2(3.2, 3.2), Vector2(-160, 40), Vector2(40, 40), -6, 4)
+			_add_layer(L, "shock_ram", ca, cs, cw, 0.34, 0.96, Vector2(1.8, 1.8), Vector2(3.6, 3.6), Vector2(0, 20), Vector2(0, 20), 8, -4)
+			_add_layer(L, "shield", cm, cs, ca, 0.46, 1.00, Vector2(1.4, 1.4), Vector2(2.6, 2.6), Vector2(0, -30), Vector2(0, -30), 0, 0)
+
+		# 13. DEF-05 Chrono-Anchor Vehicle: Cold-War chronograph locking time inside protective crystalline anchor shield!
+		"cutin_def_05":
+			_add_layer(L, "clock_rewind", cm, cs, ca, 0.00, 0.86, Vector2(1.7, 1.7), Vector2(2.8, 2.8), Vector2.ZERO, Vector2.ZERO, 15, -35)
+			_add_layer(L, "shield", ca, cs, cm, 0.28, 0.98, Vector2(1.3, 1.3), Vector2(3.0, 3.0), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "vortex", cm, cs, cw, 0.50, 1.00, Vector2(2.6, 2.6), Vector2(1.4, 1.4), Vector2.ZERO, Vector2.ZERO, 0, -180)
+
+		# 14. SUP-01 Claymore Engineer: Criss-crossing red tripwires -> curved Claymore mine blasting directional pellet fan!
+		"cutin_sup_01":
+			_add_layer(L, "claymore", cm, cs, ca, 0.00, 0.86, Vector2(1.9, 1.9), Vector2(3.1, 3.1), Vector2(0, 60), Vector2(0, 20), 0, 0)
+			_add_layer(L, "claymore", ca, cs, cw, 0.36, 1.00, Vector2(1.6, 1.6), Vector2(2.9, 2.9), Vector2(-240, 80), Vector2(-220, 40), -22, -16)
+			_add_layer(L, "claymore", ca, cs, cw, 0.42, 1.00, Vector2(1.6, 1.6), Vector2(2.9, 2.9), Vector2(240, 80), Vector2(220, 40), 22, 16)
+
+		# 15. SUP-02 Repair Drone Operator: Spinning quadcopter dropping emerald med canister + field heal pulse!
+		"cutin_sup_02", "cutin_support":
+			_add_layer(L, "drone_drop", cm, cs, ca, 0.00, 0.86, Vector2(2.0, 2.0), Vector2(2.7, 2.7), Vector2(-80, -70), Vector2(20, -20), -6, 4)
+			_add_layer(L, "syringe", ca, cs, cw, 0.38, 1.00, Vector2(1.5, 1.5), Vector2(2.5, 2.5), Vector2(60, 40), Vector2(-20, 10), 0, 0)
+
+		# 16. SUP-03 Rappel Officer (5x5 Free Move): Twin high-tension rappel zip-lines + real airborne hero ziplining across 5x5 grid!
+		"cutin_sup_03":
+			_add_layer(L, "radar", cm, cs, ca, 0.00, 0.88, Vector2(1.6, 0.8), Vector2(3.4, 1.6), Vector2(0, 115), Vector2(0, 115), 0, 0)
+			_add_layer(L, "grapple_zip", cm, cs, ca, 0.06, 0.84, Vector2(2.3, 1.8), Vector2(3.4, 2.3), Vector2(-120, -25), Vector2(120, 15), -6, 2)
+			_add_layer(L, "grapple_zip", ca, cs, cw, 0.38, 1.00, Vector2(2.0, 1.6), Vector2(3.2, 2.2), Vector2(140, 30), Vector2(-80, -10), 14, -4)
+			var stex := _load_unit_sheet_tex("sup_03", owner_id)
 			if stex != null:
 				hero_dive = Sprite2D.new()
 				hero_dive.texture = stex
 				hero_dive.hframes = 4
 				hero_dive.vframes = 4
 				hero_dive.frame = 9
-				hero_dive.scale = Vector2(1.75, 1.75)
-				hero_dive.position = Vector2(-640, -180)
+				hero_dive.scale = Vector2(1.85, 1.85)
+				hero_dive.position = Vector2(-640, -190)
 				_act2_layer.add_child(hero_dive)
-			layers = [
-				{"node": grid, "t0": 0.00, "t1": 0.90, "s0": Vector2(1.4, 0.7), "s1": Vector2(3.3, 1.65)},
-				{"node": sw1, "t0": 0.14, "t1": 0.74, "s0": Vector2(2.0, 1.3), "s1": Vector2(3.5, 2.2)},
-				{"node": sw2, "t0": 0.30, "t1": 0.88, "s0": Vector2(1.9, 1.2), "s1": Vector2(3.2, 2.0)},
-				{"node": burst, "t0": 0.48, "t1": 1.00, "s0": Vector2(1.1, 1.1), "s1": Vector2(2.8, 2.8)}
-			]
-			_s2 = {"layers": layers, "hero_dive": hero_dive}
-			return
 
-		"CHRONO_VORTEX":
-			# Twin counter-spinning painterly ink singularities + crackling polygonal lightning bridge + phase explosion!
-			var v1 := _spawn_flipbook(_act2_layer, "vortex", _col_main, _col_shadow, _col_accent, Vector2(2.4, 2.4), Vector2(-230, 0), 0.0)
-			var v2 := _spawn_flipbook(_act2_layer, "vortex", _col_accent, _col_shadow, _col_main, Vector2(2.4, 2.4), Vector2(230, 0), 180.0)
-			var emp := _spawn_flipbook(_act2_layer, "emp", _col_main, _col_shadow, _col_accent, Vector2(2.9, 2.2), Vector2.ZERO, 0.0)
-			var core_v := _spawn_flipbook(_act2_layer, "vortex", _col_main, _col_shadow, Color("#FFF9EA"), Vector2(3.1, 3.1), Vector2.ZERO, 45.0)
-			for n in [v1, v2, emp, core_v]:
-				n.visible = false
-			layers = [
-				{"node": v1, "t0": 0.00, "t1": 0.72, "s0": Vector2(1.0, 1.0), "s1": Vector2(2.6, 2.6), "spin": -160.0},
-				{"node": v2, "t0": 0.06, "t1": 0.78, "s0": Vector2(1.0, 1.0), "s1": Vector2(2.6, 2.6), "spin": 160.0},
-				{"node": emp, "t0": 0.32, "t1": 0.92, "s0": Vector2(1.6, 1.4), "s1": Vector2(3.2, 2.5)},
-				{"node": core_v, "t0": 0.48, "t1": 1.00, "s0": Vector2(1.4, 1.4), "s1": Vector2(3.4, 3.4), "spin": -220.0}
-			]
+		# 17. SUP-04 Tactical Extraction Coordinator: Air-drop quadcopter/beacon + vertical warp beam + landing shockwave!
+		"cutin_sup_04":
+			_add_layer(L, "drone_drop", cm, cs, ca, 0.00, 0.62, Vector2(2.1, 2.1), Vector2(2.8, 2.8), Vector2(0, -100), Vector2(0, -40), 0, 0)
+			_add_layer(L, "beam", cm, cs, ca, 0.24, 0.86, Vector2(1.2, 2.8), Vector2(2.4, 3.0), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "shock_ram", ca, cs, cw, 0.48, 1.00, Vector2(1.3, 1.3), Vector2(3.1, 3.1), Vector2(0, 95), Vector2(0, 95), 0, 0)
 
-		"EMP_SHATTER":
-			# Ekko-style shattered lightning + flanking vertical containment/overload energy pillars!
-			var p1 := _spawn_flipbook(_act2_layer, "beam", _col_main, _col_shadow, _col_accent, Vector2(1.3, 2.6), Vector2(-340, 0), 0.0)
-			var p2 := _spawn_flipbook(_act2_layer, "beam", _col_main, _col_shadow, _col_accent, Vector2(1.3, 2.6), Vector2(340, 0), 0.0)
-			var e1 := _spawn_flipbook(_act2_layer, "emp", _col_main, _col_shadow, _col_accent, Vector2(2.6, 2.6), Vector2.ZERO, 0.0)
-			var e2 := _spawn_flipbook(_act2_layer, "emp", _col_accent, _col_shadow, Color("#FFF9EA"), Vector2(3.0, 3.0), Vector2.ZERO, 32.0)
-			for n in [p1, p2, e1, e2]:
-				n.visible = false
-			layers = [
-				{"node": p1, "t0": 0.00, "t1": 0.85, "s0": Vector2(0.8, 2.4), "s1": Vector2(1.5, 2.8)},
-				{"node": p2, "t0": 0.08, "t1": 0.90, "s0": Vector2(0.8, 2.4), "s1": Vector2(1.5, 2.8)},
-				{"node": e1, "t0": 0.18, "t1": 0.82, "s0": Vector2(1.3, 1.3), "s1": Vector2(2.9, 2.9)},
-				{"node": e2, "t0": 0.46, "t1": 1.00, "s0": Vector2(1.6, 1.6), "s1": Vector2(3.4, 3.4)}
-			]
+		# 18. SUP-05 Tactical Purge Commander: Bio-purge mist syringe -> sweeping emerald SAR decontamination scan!
+		"cutin_sup_05":
+			_add_layer(L, "syringe", cm, cs, ca, 0.00, 0.64, Vector2(1.7, 1.7), Vector2(2.6, 2.6), Vector2(-120, -20), Vector2(-40, 20), 0, 0)
+			_add_layer(L, "radar_strip", cm, cs, ca, 0.26, 0.94, Vector2(2.5, 2.0), Vector2(3.4, 2.4), Vector2(-160, 0), Vector2(160, 0), 0, 0)
+			_add_layer(L, "radar", ca, cs, cw, 0.48, 1.00, Vector2(1.4, 1.4), Vector2(2.8, 2.8), Vector2.ZERO, Vector2.ZERO, 0, 30)
 
-		"FORTRESS_AEGIS":
-			# Braum-style faceted crystalline hex dome absorbing & deflecting an incoming dry-brush slash!
-			var inc := _spawn_flipbook(_act2_layer, "slash", Color("#F43F5E"), Color("#3B0A18"), Color("#FFF9EA"), Vector2(2.4, 1.9), Vector2(-120, -20), -18.0)
-			var sh1 := _spawn_flipbook(_act2_layer, "shield", _col_main, _col_shadow, _col_accent, Vector2(2.5, 2.5), Vector2.ZERO, 0.0)
-			var sh2 := _spawn_flipbook(_act2_layer, "shield", _col_accent, _col_shadow, Color("#FFF9EA"), Vector2(3.0, 3.0), Vector2.ZERO, 15.0)
-			var rad := _spawn_flipbook(_act2_layer, "radar", _col_main, _col_shadow, _col_accent, Vector2(2.9, 2.9), Vector2.ZERO, 0.0)
-			for n in [inc, sh1, sh2, rad]:
-				n.visible = false
-			layers = [
-				{"node": inc, "t0": 0.00, "t1": 0.46, "s0": Vector2(1.5, 1.2), "s1": Vector2(2.5, 2.0)},
-				{"node": sh1, "t0": 0.16, "t1": 0.86, "s0": Vector2(1.2, 1.2), "s1": Vector2(2.8, 2.8)},
-				{"node": sh2, "t0": 0.44, "t1": 1.00, "s0": Vector2(1.6, 1.6), "s1": Vector2(3.3, 3.3)},
-				{"node": rad, "t0": 0.50, "t1": 1.00, "s0": Vector2(1.5, 1.5), "s1": Vector2(3.2, 3.2)}
-			]
+		# 19. RCN-01 Dual-Band Radio DF: 8-sector military azimuth compass spinning -> snapping twin enemy bearing vectors!
+		"cutin_rcn_01":
+			_add_layer(L, "compass_df", cm, cs, ca, 0.00, 0.92, Vector2(1.9, 1.9), Vector2(2.9, 2.9), Vector2.ZERO, Vector2.ZERO, -24, 12)
+			_add_layer(L, "em_tag", ca, cs, cm, 0.36, 0.96, Vector2(1.3, 1.3), Vector2(2.1, 2.1), Vector2(-300, -105), Vector2(-280, -95), 0, 0)
+			_add_layer(L, "em_tag", ca, cs, cm, 0.46, 1.00, Vector2(1.3, 1.3), Vector2(2.1, 2.1), Vector2(290, 95), Vector2(270, 85), 0, 0)
 
-		_: # OMNISCAN_LOCK
-			var r_big := _spawn_flipbook(_act2_layer, "radar", _col_main, _col_shadow, _col_accent, Vector2(3.0, 3.0), Vector2.ZERO, 0.0)
-			var beam := _spawn_flipbook(_act2_layer, "beam", _col_main, _col_shadow, _col_accent, Vector2(1.4, 2.9), Vector2.ZERO, 90.0)
-			var lock1 := _spawn_flipbook(_act2_layer, "radar", Color("#F43F5E"), Color("#3B0A18"), Color("#F2B705"), Vector2(1.4, 1.4), Vector2(-310, -110), 12.0)
-			var lock2 := _spawn_flipbook(_act2_layer, "radar", Color("#F43F5E"), Color("#3B0A18"), Color("#F2B705"), Vector2(1.4, 1.4), Vector2(320, 95), -14.0)
-			for n in [r_big, beam, lock1, lock2]:
-				n.visible = false
-			layers = [
-				{"node": r_big, "t0": 0.00, "t1": 0.92, "s0": Vector2(1.8, 1.8), "s1": Vector2(3.3, 3.3)},
-				{"node": beam, "t0": 0.22, "t1": 0.82, "s0": Vector2(1.0, 2.8), "s1": Vector2(1.8, 3.2)},
-				{"node": lock1, "t0": 0.36, "t1": 0.96, "s0": Vector2(2.0, 2.0), "s1": Vector2(1.2, 1.2)},
-				{"node": lock2, "t0": 0.46, "t1": 1.00, "s0": Vector2(2.0, 2.0), "s1": Vector2(1.2, 1.2)}
-			]
+		# 20. RCN-02 SAR Strip Radar: Razor linear synthetic-aperture scanner sweeping edge-to-edge revealing silhouettes!
+		"cutin_rcn_02":
+			_add_layer(L, "radar_strip", cm, cs, ca, 0.00, 0.84, Vector2(2.6, 2.1), Vector2(3.4, 2.3), Vector2(-240, 0), Vector2(240, 0), 0, 0)
+			_add_layer(L, "radar_strip", ca, cs, cw, 0.36, 1.00, Vector2(2.4, 2.0), Vector2(3.2, 2.2), Vector2(220, 0), Vector2(-220, 0), 180, 180)
+			_add_layer(L, "radar", cm, cs, ca, 0.48, 1.00, Vector2(2.4, 2.4), Vector2(1.5, 1.5), Vector2.ZERO, Vector2.ZERO, 0, 0)
 
-	_s2 = {"layers": layers}
+		# 21. RCN-03 EM Tracking Officer: Magnetic tracking dart slamming into target + pulsing RF beacon rings!
+		"cutin_rcn_03":
+			_add_layer(L, "em_tag", cm, cs, ca, 0.00, 0.88, Vector2(1.8, 1.8), Vector2(3.1, 3.1), Vector2(90, -50), Vector2(0, 0), -10, 0)
+			_add_layer(L, "compass_df", ca, cs, cm, 0.34, 0.96, Vector2(1.4, 1.4), Vector2(2.5, 2.5), Vector2.ZERO, Vector2.ZERO, 0, 35)
+			_add_layer(L, "radar", cm, cs, cw, 0.50, 1.00, Vector2(2.6, 2.6), Vector2(1.5, 1.5), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 22. RCN-04 High-Altitude Recon Balloon: Overhead spy optics unfolding -> 3x3 sweep + center RF jam dart!
+		"cutin_rcn_04":
+			_add_layer(L, "satellite", cm, cs, ca, 0.00, 0.72, Vector2(1.9, 1.9), Vector2(2.7, 2.7), Vector2(0, -110), Vector2(0, -60), 0, 0)
+			_add_layer(L, "radar", ca, cs, cm, 0.28, 0.92, Vector2(1.6, 1.6), Vector2(2.9, 2.9), Vector2(0, 55), Vector2(0, 55), 0, 0)
+			_add_layer(L, "em_tag", cm, cs, cw, 0.46, 1.00, Vector2(1.5, 1.5), Vector2(2.7, 2.7), Vector2(0, 55), Vector2(0, 55), 0, 0)
+
+		# 23. RCN-05 Remote Jam Lock: Sniper optical lock -> signal-kill EM dart -> silencing EMP jam wave!
+		"cutin_rcn_05":
+			_add_layer(L, "scope", cm, cs, ca, 0.00, 0.54, Vector2(2.8, 2.8), Vector2(1.5, 1.5), Vector2.ZERO, Vector2.ZERO, -20, 0)
+			_add_layer(L, "em_tag", ca, cs, cw, 0.32, 0.86, Vector2(1.5, 1.5), Vector2(2.7, 2.7), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "emp", cm, cs, ca, 0.48, 1.00, Vector2(1.4, 1.4), Vector2(3.2, 3.2), Vector2.ZERO, Vector2.ZERO, 15, -15)
+
+		# 24. CRD-01 Orbital Global Omniscan: Spy satellite solar deployment -> full-board SAR sweep + multiple target locks!
+		"cutin_crd_01":
+			_add_layer(L, "satellite", cm, cs, ca, 0.00, 0.64, Vector2(2.0, 2.0), Vector2(2.8, 2.8), Vector2(0, -120), Vector2(0, -70), 0, 0)
+			_add_layer(L, "radar_strip", cm, cs, ca, 0.20, 0.90, Vector2(2.8, 2.2), Vector2(3.6, 2.4), Vector2(-280, 20), Vector2(280, 20), 0, 0)
+			_add_layer(L, "radar", ca, cs, cw, 0.42, 0.98, Vector2(1.9, 1.9), Vector2(1.3, 1.3), Vector2(-280, -85), Vector2(-280, -85), 0, 0)
+			_add_layer(L, "radar", ca, cs, cw, 0.50, 1.00, Vector2(1.9, 1.9), Vector2(1.3, 1.3), Vector2(280, 85), Vector2(280, 85), 0, 0)
+
+		# 25. CRD-02 Army-Wide Optical Camo: Full-screen cascading active-camo prism tiles cloaking the entire army!
+		"cutin_crd_02":
+			_add_layer(L, "cloak_prism", cm, cs, ca, 0.00, 0.80, Vector2(2.8, 2.2), Vector2(3.8, 2.6), Vector2(-180, -30), Vector2(120, 20), 0, 0)
+			_add_layer(L, "cloak_prism", ca, cs, cw, 0.24, 0.94, Vector2(2.8, 2.2), Vector2(3.8, 2.6), Vector2(180, 30), Vector2(-120, -20), 180, 180)
+			_add_layer(L, "shield", cm, cs, ca, 0.46, 1.00, Vector2(1.6, 1.6), Vector2(3.2, 3.2), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 26. CRD-03 Global Neural Collapse: Triple layered neural-overload lightning storm + frequency shatter!
+		"cutin_crd_03":
+			_add_layer(L, "emp", cm, cs, ca, 0.00, 0.72, Vector2(1.6, 1.6), Vector2(3.2, 3.2), Vector2(-220, -40), Vector2(-160, 0), -18, 10)
+			_add_layer(L, "emp", ca, cs, cm, 0.16, 0.86, Vector2(1.6, 1.6), Vector2(3.2, 3.2), Vector2(220, 40), Vector2(160, 0), 22, -10)
+			_add_layer(L, "emp", cm, cs, cw, 0.42, 1.00, Vector2(1.8, 1.8), Vector2(3.8, 3.8), Vector2.ZERO, Vector2.ZERO, 0, 32)
+
+		# 27. CRD-04 Tactical Chrono Rewind: Giant shattered Cold-War clock spinning backwards + twin rewind vortices!
+		"cutin_crd_04":
+			_add_layer(L, "clock_rewind", cm, cs, ca, 0.00, 0.88, Vector2(1.8, 1.8), Vector2(3.2, 3.2), Vector2.ZERO, Vector2.ZERO, 20, -45)
+			_add_layer(L, "vortex", ca, cs, cm, 0.22, 0.94, Vector2(1.4, 1.4), Vector2(3.3, 3.3), Vector2.ZERO, Vector2.ZERO, 0, -280)
+			_add_layer(L, "clock_rewind", ca, cs, cw, 0.48, 1.00, Vector2(2.6, 2.6), Vector2(1.6, 1.6), Vector2.ZERO, Vector2.ZERO, -30, -90)
+
+		# 28. CRD-05 Bidirectional Spatial Rift: Twin opposing wormhole portals tearing open left & right + warp bridge!
+		"cutin_crd_05":
+			_add_layer(L, "vortex", cm, cs, ca, 0.00, 0.94, Vector2(1.1, 1.1), Vector2(2.6, 2.6), Vector2(-340, 0), Vector2(-300, 0), 0, -240)
+			_add_layer(L, "vortex", ca, cs, cm, 0.06, 0.96, Vector2(1.1, 1.1), Vector2(2.6, 2.6), Vector2(340, 0), Vector2(300, 0), 180, 420)
+			_add_layer(L, "grapple_zip", cm, cs, cw, 0.34, 1.00, Vector2(2.4, 1.6), Vector2(3.4, 2.1), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 29. CRD-06 Laser Containment Wall: Heavy industrial emitters slamming in -> 5 blazing horizontal laser bars!
+		"cutin_crd_emp":
+			_add_layer(L, "laser_wall", cm, cs, ca, 0.00, 0.90, Vector2(2.5, 1.9), Vector2(3.4, 2.2), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "laser_wall", ca, cs, cw, 0.36, 1.00, Vector2(2.8, 2.0), Vector2(3.6, 2.3), Vector2(0, 12), Vector2(0, -12), 0, 0)
+			_add_layer(L, "emp", cm, cs, ca, 0.48, 1.00, Vector2(1.6, 1.4), Vector2(3.0, 2.4), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+		# 30. CRD-07 Theater Cataclysm Cluster Bombing: Dense screaming cluster bombs -> 4 cascading Yutapon firestorms!
+		"cutin_crd_airstrike":
+			_add_layer(L, "mortar_shell", ca, cs, cm, 0.00, 0.52, Vector2(2.0, 2.0), Vector2(2.8, 2.8), Vector2(-180, -110), Vector2(-120, 40), 16, 18)
+			_add_layer(L, "mortar_shell", ca, cs, cm, 0.10, 0.60, Vector2(2.0, 2.0), Vector2(2.8, 2.8), Vector2(180, -110), Vector2(120, 40), 16, 18)
+			_add_layer(L, "explosion", cm, cs, ca, 0.24, 0.80, Vector2(1.1, 1.1), Vector2(2.6, 2.6), Vector2(-300, 75), Vector2(-300, 75), -10, 0)
+			_add_layer(L, "explosion", cm, cs, ca, 0.36, 0.90, Vector2(1.2, 1.2), Vector2(2.8, 2.8), Vector2(290, 55), Vector2(290, 55), 14, 0)
+			_add_layer(L, "explosion", cm, cs, cw, 0.48, 1.00, Vector2(1.5, 1.5), Vector2(3.5, 3.5), Vector2(0, 10), Vector2(0, 10), 0, 0)
+
+		# 31. CRD-08 Four-Quadrant Spatial Swap: Giant 4-quadrant split grid violently slicing & exchanging opposing sectors!
+		"cutin_crd_08":
+			_add_layer(L, "quad_swap", cm, cs, ca, 0.00, 0.90, Vector2(1.9, 1.9), Vector2(3.1, 3.1), Vector2.ZERO, Vector2.ZERO, -8, 8)
+			_add_layer(L, "vortex", ca, cs, cm, 0.34, 0.96, Vector2(1.2, 1.2), Vector2(2.8, 2.8), Vector2.ZERO, Vector2.ZERO, 0, 180)
+			_add_layer(L, "quad_swap", ca, cs, cw, 0.48, 1.00, Vector2(2.2, 2.2), Vector2(3.4, 3.4), Vector2.ZERO, Vector2.ZERO, 12, 0)
+
+		# 32. CRD-09 Orbital Kinetic Rod: Spy satellite rod drop -> sky-splitting vertical plasma lance -> seismic tungsten detonation!
+		"cutin_crd_09":
+			_add_layer(L, "satellite", ca, cs, cm, 0.00, 0.48, Vector2(1.8, 1.8), Vector2(2.5, 2.5), Vector2(0, -145), Vector2(0, -110), 0, 0)
+			_add_layer(L, "beam", cm, cs, ca, 0.24, 0.92, Vector2(1.4, 2.9), Vector2(2.8, 3.1), Vector2.ZERO, Vector2.ZERO, 0, 0)
+			_add_layer(L, "shock_ram", ca, cs, cw, 0.44, 0.96, Vector2(1.4, 1.4), Vector2(3.4, 3.4), Vector2(0, 100), Vector2(0, 100), 0, 0)
+			_add_layer(L, "explosion", cm, cs, ca, 0.48, 1.00, Vector2(1.4, 1.4), Vector2(3.3, 3.3), Vector2(0, 75), Vector2(0, 75), 0, 0)
+
+		# 33. CRD-10 Army-Wide Emergency Repair Protocol: Supply drone fleet drop + massive bio-revive syringe + golden aegis shield!
+		_:
+			_add_layer(L, "drone_drop", cm, cs, ca, 0.00, 0.72, Vector2(1.8, 1.8), Vector2(2.5, 2.5), Vector2(-210, -85), Vector2(-170, -45), 0, 0)
+			_add_layer(L, "drone_drop", cm, cs, ca, 0.08, 0.78, Vector2(1.8, 1.8), Vector2(2.5, 2.5), Vector2(210, -85), Vector2(170, -45), 0, 0)
+			_add_layer(L, "syringe", ca, cs, cw, 0.28, 0.92, Vector2(1.7, 1.7), Vector2(2.8, 2.8), Vector2(40, -10), Vector2(-20, 20), 0, 0)
+			_add_layer(L, "shield", cm, cs, ca, 0.46, 1.00, Vector2(1.5, 1.5), Vector2(3.1, 3.1), Vector2.ZERO, Vector2.ZERO, 0, 0)
+
+	_s2 = {"layers": L, "hero_dive": hero_dive}
 
 
 func _animate_act2(t2: float) -> void:
@@ -1047,18 +1162,18 @@ func _animate_act2(t2: float) -> void:
 			sp.visible = true
 			sp.frame = clampi(int(u * 7.99), 0, 7)
 			sp.scale = (ld["s0"] as Vector2).lerp(ld["s1"] as Vector2, eu)
-			if ld.has("spin"):
-				sp.rotation_degrees = float(ld["spin"]) * u
+			sp.position = (ld["p0"] as Vector2).lerp(ld["p1"] as Vector2, eu)
+			sp.rotation_degrees = lerpf(float(ld["r0"]), float(ld["r1"]), u)
 		else:
 			sp.visible = false
 
 	var hd: Sprite2D = _s2.get("hero_dive", null)
 	if hd != null:
 		var dt := clampf(t2 * 1.45, 0.0, 1.0)
-		hd.position = Vector2(-640.0, -180.0).lerp(Vector2(280.0, 95.0), ease(dt, 0.42))
+		hd.position = Vector2(-640.0, -190.0).lerp(Vector2(290.0, 95.0), ease(dt, 0.42))
 		hd.rotation_degrees = lerpf(-16.0, 8.0, dt)
 
-	if t2 >= 0.54 and not _impact_fired:
+	if t2 >= 0.52 and not _impact_fired:
 		_trigger_climax_impact()
 
 
@@ -1077,7 +1192,7 @@ func set_progress_for_capture(p: float, force_impact_plate: bool = false) -> voi
 	_elapsed = cp * _duration
 	if force_impact_plate:
 		_impact_plate_timer = 0.08
-		_impact_plate_idx = 0
+		_impact_plate_idx = _plate_base_idx
 		_aberration_amp = 0.024
 		_zoom_blur_amp = 0.018
 		dt_step = 0.016
@@ -1106,7 +1221,6 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 	var shake_off := Vector2(_rng.randf_range(-_shake_amp, _shake_amp), _rng.randf_range(-_shake_amp, _shake_amp))
 	_stage_world.position = vp_center + shake_off
 
-	# Cinema Letterbox bars snap cleanly
 	var bar_h := 62.0
 	if p < 0.05:
 		bar_h = lerpf(0.0, 62.0, p / 0.05)
@@ -1117,13 +1231,13 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 	if _bar_bot != null:
 		_bar_bot.offset_top = -bar_h
 
-	# True 2XKO 2-Frame Monochrome Sakuga Impact Plate (pure stark ink-black & cream-white!)
+	# Pure stark black-and-white Sakuga Impact Frame
 	var invert_val := 0.0
 	if _impact_plate_timer > 0.0:
 		_impact_plate_timer = maxf(0.0, _impact_plate_timer - delta)
 		if _impact_plate != null:
 			_impact_plate.visible = true
-			_impact_plate.frame = (_impact_plate_idx + (1 if _impact_plate_timer < 0.026 else 0)) % 4
+			_impact_plate.frame = (_impact_plate_idx + (1 if _impact_plate_timer < 0.025 else 0)) % 4
 			_impact_plate.modulate.a = 0.96
 		invert_val = 0.0
 	elif _impact_plate != null:
@@ -1131,7 +1245,6 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 
 	var sp_mat := _speed_rect.material as ShaderMaterial
 
-	# === ACT 0 (0.00..0.14): 2XKO SUPER FLASH & PORTRAIT CUT ===
 	if p < 0.14:
 		var t0 := p / 0.14
 		_act0_layer.visible = true
@@ -1140,13 +1253,12 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 		_act3_shutter.visible = false
 		_act3_wipe_vfx.visible = false
 		_stage_world.scale = Vector2.ONE * lerpf(1.10, 0.98, t0)
-		_stage_world.rotation_degrees = lerpf(-3.2, -1.0, t0)
+		_stage_world.rotation_degrees = lerpf(-3.0, -0.8, t0)
 		if sp_mat != null:
 			sp_mat.set_shader_parameter("mode", 1.0)
 			sp_mat.set_shader_parameter("line_color", Color(_col_main.r, _col_main.g, _col_main.b, 0.24))
 		_animate_act0(t0)
 
-	# === ACT 1 (0.14..0.42): REAL ANIMATED HERO STRIKE + PAINTERLY FLIPBOOK ===
 	elif p < 0.42:
 		var t1 := (p - 0.14) / 0.28
 		_act0_layer.visible = false
@@ -1154,14 +1266,13 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 		_act2_layer.visible = false
 		_act3_shutter.visible = false
 		_act3_wipe_vfx.visible = false
-		_stage_world.scale = Vector2.ONE * lerpf(0.95, 1.22, ease(t1, 0.35))
-		_stage_world.rotation_degrees = lerpf(-3.0, 2.0, t1)
+		_stage_world.scale = Vector2.ONE * lerpf(0.95, 1.20, ease(t1, 0.35))
+		_stage_world.rotation_degrees = lerpf(-2.8, 1.8, t1)
 		if sp_mat != null:
 			sp_mat.set_shader_parameter("mode", 1.0)
 			sp_mat.set_shader_parameter("line_color", Color(_col_main.r, _col_main.g, _col_main.b, 0.20))
 		_animate_act1(t1)
 
-	# === ACT 2 (0.42..0.88): FULL-SCREEN 2XKO ULTIMATE CLIMAX ===
 	elif p < 0.88:
 		var t2 := (p - 0.42) / 0.46
 		if not _phase_cut_done:
@@ -1176,11 +1287,10 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 		if sp_mat != null:
 			sp_mat.set_shader_parameter("mode", 0.0)
 			sp_mat.set_shader_parameter("line_color", Color(_col_main.r, _col_main.g, _col_main.b, 0.24))
-		_stage_world.scale = Vector2.ONE * lerpf(1.00, 1.18, t2)
-		_stage_world.rotation_degrees = lerpf(-2.4, 2.0, t2)
+		_stage_world.scale = Vector2.ONE * lerpf(1.00, 1.16, t2)
+		_stage_world.rotation_degrees = lerpf(-2.2, 1.8, t2)
 		_animate_act2(t2)
 
-	# === ACT 3 (0.88..1.00): PAINTERLY INK-SLASH WIPE BACK TO BOARD ===
 	else:
 		var t3 := (p - 0.88) / 0.12
 		if not _impact_fired:
@@ -1199,7 +1309,6 @@ func _apply_timeline_at(p: float, delta: float) -> void:
 		])
 		_root.modulate.a = clampf(1.0 - maxf(0.0, (t3 - 0.35) / 0.65), 0.0, 1.0)
 
-	# Push live RGB Chromatic Aberration + Zoom-Blur into GPU post-process shader!
 	var pmat := _post_rect.material as ShaderMaterial
 	if pmat != null:
 		pmat.set_shader_parameter("aberration", _aberration_amp)
@@ -1217,7 +1326,7 @@ func _trigger_impact_hit(shake: float, ab: float, zb: float, plate_dur: float, p
 
 func _trigger_climax_impact() -> void:
 	_impact_fired = true
-	_trigger_impact_hit(36.0, 0.026, 0.020, 0.052, 0)
+	_trigger_impact_hit(34.0, 0.025, 0.019, 0.052, _plate_base_idx)
 	_play_climax_sfx(_canonical_key)
 
 
@@ -1226,21 +1335,35 @@ func _play_climax_sfx(key: String) -> void:
 		return
 	var fname := "sfx_df_ping.wav"
 	match key:
-		"cutin_ast_02", "cutin_ast_04":
+		"cutin_ast_04":
+			fname = "sfx_blade_slash.wav"
+		"cutin_ast_02":
 			fname = "sfx_sniper_shot.wav"
-		"cutin_ast_01", "cutin_crd_airstrike", "cutin_def_04", "cutin_ast_05", "cutin_crd_09":
+		"cutin_ast_01", "cutin_def_04":
 			fname = "sfx_mortar_fire.wav"
+		"cutin_crd_09", "cutin_crd_airstrike", "cutin_ast_05":
+			fname = "sfx_orbital_lance.wav"
 		"cutin_ast_03":
 			fname = "sfx_flashbang.wav"
-		"cutin_crd_emp", "cutin_def_01", "cutin_crd_03", "cutin_crd_10", "cutin_rcn_04", "cutin_rcn_05":
+		"cutin_reg_02", "cutin_sup_02", "cutin_sup_05", "cutin_crd_10", "cutin_support":
+			fname = "sfx_heal_syringe.wav"
+		"cutin_sup_03", "cutin_sup_04":
+			fname = "sfx_grapple_zip.wav"
+		"cutin_crd_04", "cutin_def_05", "cutin_crd_05", "cutin_crd_08":
+			fname = "sfx_chrono_rewind.wav"
+		"cutin_crd_03", "cutin_crd_emp", "cutin_def_02", "cutin_rcn_05":
+			fname = "sfx_emp_overload.wav"
+		"cutin_def_01":
 			fname = "sfx_shield_shatter.wav"
-		"cutin_def_03", "cutin_def_02", "cutin_def_05":
+		"cutin_def_03":
 			fname = "sfx_aps_intercept.wav"
-		"cutin_sup_01", "cutin_crd_02":
+		"cutin_sup_01":
 			fname = "sfx_mine_detonate.wav"
-		"cutin_sup_02", "cutin_sup_03", "cutin_sup_04", "cutin_sup_05", "cutin_reg_02", "cutin_cmd_cloak", "cutin_crd_04", "cutin_crd_08":
+		"cutin_cmd_cloak", "cutin_crd_02":
 			fname = "sfx_relay_capture.wav"
-	_audio_ctrl.call("play_named", fname, -1.0)
+		"cutin_cmd_scan", "cutin_crd_01", "cutin_rcn_01", "cutin_rcn_02", "cutin_rcn_03", "cutin_rcn_04":
+			fname = "sfx_df_ping.wav"
+	_audio_ctrl.call("play_named", fname, -0.5)
 
 
 func skip_current() -> void:
@@ -1254,6 +1377,7 @@ func _finish_cutin() -> void:
 	_is_playing = false
 	_current_key = ""
 	_canonical_key = ""
+	_last_capture_p = -1.0
 	visible = false
 	_root.modulate.a = 1.0
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE

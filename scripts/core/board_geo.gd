@@ -64,6 +64,10 @@ static func is_in_deploy_zone(pos: Vector2i, player: int) -> bool:
 	return pos.x >= 0 and pos.x <= 2
 
 static func get_shrink_phase(round_num: int) -> int:
+	if round_num >= 24:
+		return 4
+	if round_num >= 18:
+		return 3
 	if round_num >= 13:
 		return 2
 	if round_num >= 9:
@@ -74,9 +78,19 @@ static func in_shrink_zone(pos: Vector2i, round_num: int) -> bool:
 	var phase := get_shrink_phase(round_num)
 	if phase == 0:
 		return false
-	if phase == 1:
-		return pos.x == 0 or pos.x == 7 or pos.y == 0 or pos.y == 7
-	return pos.x <= 1 or pos.x >= 6 or pos.y <= 1 or pos.y >= 6
+	if phase >= 4:
+		return true
+	return pos.x < phase or pos.x >= BOARD_SIZE - phase or pos.y < phase or pos.y >= BOARD_SIZE - phase
+
+static func get_shrink_damage(round_num: int) -> int:
+	var phase := get_shrink_phase(round_num)
+	if phase <= 0:
+		return 0
+	if phase <= 2:
+		return 1
+	if phase == 3:
+		return 2
+	return 2 + int((round_num - 24) / 3)
 
 static func rotate_180(pos: Vector2i) -> Vector2i:
 	return Vector2i(BOARD_SIZE - 1 - pos.x, BOARD_SIZE - 1 - pos.y)
@@ -186,6 +200,33 @@ static func get_area_2x2(top_left: Vector2i) -> Array[Vector2i]:
 			var p := Vector2i(top_left.x + dr, top_left.y + dc)
 			if in_bounds(p):
 				out.append(p)
+	return out
+
+static func get_area_4x4(top_left: Vector2i) -> Array[Vector2i]:
+	var r0 := clampi(top_left.x, 0, BOARD_SIZE - 4)
+	var c0 := clampi(top_left.y, 0, BOARD_SIZE - 4)
+	var out: Array[Vector2i] = []
+	for dr in range(0, 4):
+		for dc in range(0, 4):
+			out.append(Vector2i(r0 + dr, c0 + dc))
+	return out
+
+static func get_quadrant_idx(pos: Vector2i) -> int:
+	return (2 if pos.x >= 4 else 0) + (1 if pos.y >= 4 else 0)
+
+static func get_quadrant_origin(q_idx: int) -> Vector2i:
+	return Vector2i(4 if q_idx >= 2 else 0, 4 if (q_idx % 2) == 1 else 0)
+
+static func get_wall_line_5(center: Vector2i, axis: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if axis == "col":
+		var r0 := clampi(center.x - 2, 0, BOARD_SIZE - 5)
+		for i in range(5):
+			out.append(Vector2i(r0 + i, clampi(center.y, 0, BOARD_SIZE - 1)))
+	else:
+		var c0 := clampi(center.y - 2, 0, BOARD_SIZE - 5)
+		for i in range(5):
+			out.append(Vector2i(clampi(center.x, 0, BOARD_SIZE - 1), c0 + i))
 	return out
 
 # Returns 0..7 in 45-degree slices where 0 = North [-22.5, +22.5), clockwise:

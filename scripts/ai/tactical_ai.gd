@@ -108,18 +108,22 @@ func choose_draft() -> Array:
 		{"id": "AST-02", "div": Contracts.Division.ASSAULT},
 		{"id": "AST-03", "div": Contracts.Division.ASSAULT},
 		{"id": "AST-04", "div": Contracts.Division.ASSAULT},
+		{"id": "AST-05", "div": Contracts.Division.ASSAULT},
 		{"id": "DEF-01", "div": Contracts.Division.DEFENSE},
 		{"id": "DEF-02", "div": Contracts.Division.DEFENSE},
 		{"id": "DEF-03", "div": Contracts.Division.DEFENSE},
 		{"id": "DEF-04", "div": Contracts.Division.DEFENSE},
+		{"id": "DEF-05", "div": Contracts.Division.DEFENSE},
 		{"id": "SUP-01", "div": Contracts.Division.SUPPORT},
 		{"id": "SUP-02", "div": Contracts.Division.SUPPORT},
 		{"id": "SUP-03", "div": Contracts.Division.SUPPORT},
 		{"id": "SUP-04", "div": Contracts.Division.SUPPORT},
+		{"id": "SUP-05", "div": Contracts.Division.SUPPORT},
 		{"id": "RCN-01", "div": Contracts.Division.RECON},
 		{"id": "RCN-02", "div": Contracts.Division.RECON},
 		{"id": "RCN-03", "div": Contracts.Division.RECON},
-		{"id": "RCN-04", "div": Contracts.Division.RECON}
+		{"id": "RCN-04", "div": Contracts.Division.RECON},
+		{"id": "RCN-05", "div": Contracts.Division.RECON}
 	]
 	var chosen_ids: Dictionary = {}
 	var div_counts: Dictionary = {}
@@ -271,12 +275,16 @@ func choose_next_action(snapshot: Dictionary) -> Dictionary:
 
 		# Movement evaluation
 		if not moved or extra_moves > 0:
-			var move_cost := (2 if def_id == "DEF-03" else 1) + (1 if crippled else 0)
+			var free_move := int(u.get("free_move_turns", 0)) > 0
+			var base_move_bw := 2 if (def_id == "DEF-03" or def_id == "DEF-04") else 1
+			var move_cost := 0 if free_move else (base_move_bw + (1 if crippled else 0))
 			if bw >= move_cost:
-				var max_dist := 1 if (moved and extra_moves > 0) else 0
-				var move_cands := _get_move_candidates(def_id, pos, max_dist)
+				var max_dist := 0
+				if moved and extra_moves > 0 and not free_move:
+					max_dist = 1
+				var move_cands := _get_move_candidates(def_id, pos, max_dist, snapshot)
 				for dest in move_cands:
-					if _is_wall(dest):
+					if _is_blocked_wall(dest, snapshot):
 						continue
 					var has_attach := _unit_has_attach(def_id)
 					var occ := int(own_pos_counts.get(dest, 0))
@@ -285,6 +293,8 @@ func choose_next_action(snapshot: Dictionary) -> Dictionary:
 					if occ == 1 and not has_attach:
 						continue
 					var m_score := _score_move(u, def_id, pos, dest, snapshot, own_units, is_hard)
+					if free_move:
+						m_score += 0.45
 					m_score += _noise_jitter(is_hard)
 					if m_score > best_score:
 						best_score = m_score
@@ -738,6 +748,85 @@ func _score_unit_skill(u: Dictionary, def_id: String, pos: Vector2i, hp: int, ma
 								"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(center)}
 							}
 
+		"SUP-03":
+			# Active Mobility Grid (SELF, 3 BW): grants all allies within d_inf <= 2 INCLUDING self 0 BW free move + 1 extra move!
+			if bw >= maxi(1, 3 - disc):
+				var allies_in_grid := _count_own_in_area(pos, 2, own_units)
+				if allies_in_grid >= 2:
+					return {
+						"score": 1.6 + float(allies_in_grid) * 0.75,
+						"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(pos)}
+					}
+
+		"AST-05":
+			# EM Siphon Nova (SELF, 5 BW): 5x5 1 dmg to enemies, heal 1 HP + 1 BW per hit
+			if bw >= maxi(1, 5 - disc):
+				var val := belief.get_area_sum(pos, 2, 2.0)
+				var sc := val * 5.2 + (1.2 if hp < max_hp else 0.0)
+				if sc > 2.2:
+					return {
+						"score": sc,
+						"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(pos)}
+					}
+
+		"DEF-05":
+			# Chrono-Anchor Shield (UNIT_ALLY d_inf <= 3, 5 BW): negate hit + rewind to prev_pos
+			if bw >= maxi(1, 5 - disc):
+				for ally in own_units:
+					if not (ally is Dictionary):
+						continue
+					if int(ally.get("chrono_shield_turns", 0)) > 0:
+						continue
+					var apos := Contracts.arr_to_vec(ally.get("pos", [-1, -1]))
+					if _d_inf(pos, apos) > 3:
+						continue
+					var is_cmd := str(ally.get("def_id", "")) == "CMD-01"
+					var ahp := int(ally.get("hp", 2))
+					var sc := (3.2 if is_cmd else 1.5) + (1.0 if ahp <= 3 else 0.0)
+					if sc > best_score and sc > 2.0:
+						best_score = sc
+						best = {
+							"score": sc,
+							"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(apos)}
+						}
+
+		"SUP-05":
+			# Med Sweep Wave (SELF, 4 BW): 3x3 heal allies +2 HP, clear burn/jam, identify enemies
+			if bw >= maxi(1, 4 - disc):
+				var hurt_allies := 0
+				for ally in own_units:
+					if ally is Dictionary:
+						var apos := Contracts.arr_to_vec(ally.get("pos", [-1, -1]))
+						if _d_inf(pos, apos) <= 1:
+							var ast: Dictionary = ally.get("statuses", {})
+							if int(ally.get("hp", 1)) < int(ally.get("max_hp", 2)) or int(ast.get("burn", 0)) > 0 or int(ast.get("jammed", 0)) > 0:
+								hurt_allies += 1
+				var enemy_ev := belief.get_area_sum(pos, 1, 1.8)
+				var sc := float(hurt_allies) * 2.4 + enemy_ev * 3.0
+				if sc > 2.0:
+					return {
+						"score": sc,
+						"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(pos)}
+					}
+
+		"RCN-05":
+			# Remote Jam Lock (CELL d_inf 1..5, 3 BW): jam + ping + mark (refund 1 on miss)
+			if bw >= maxi(1, 3 - disc):
+				for r in range(maxi(0, pos.x - 5), mini(Contracts.BOARD_SIZE, pos.x + 6)):
+					for c in range(maxi(0, pos.y - 5), mini(Contracts.BOARD_SIZE, pos.y + 6)):
+						var cell := Vector2i(r, c)
+						if cell == pos or _is_blocked_wall(cell, snapshot) or own_pos_counts.has(cell):
+							continue
+						var sc := belief.get_combined_score(cell, 2.2) * 4.4
+						if _is_tile_confirmed_enemy(cell, intel):
+							sc += 3.2
+						if sc > best_score and sc > 1.7:
+							best_score = sc
+							best = {
+								"score": sc,
+								"cmd": {"type": "USE_SKILL", "player": player_id, "unit_id": unit_id, "target": Contracts.vec_to_arr(cell)}
+							}
+
 	return best
 
 
@@ -747,130 +836,187 @@ func _score_card(card_id: String, snapshot: Dictionary, bw: int, own_units: Arra
 		return {}
 	var cmd_pos := _find_own_commander_pos(own_units)
 	var peak := belief.get_peak_cell(2.2)
+	var intel: Dictionary = snapshot.get("intel", {})
+	var rnd := int(snapshot.get("round", 1))
 
 	match card_id:
-		"CRD-10":
-			# Encrypted BW Overclock (0 BW -> +3 BW)
-			if bw <= 6:
+		"CRD-01":
+			# Orbital Omniscan (8 BW | GLOBAL): True-sight ping & identify ALL enemies
+			if rnd >= 2:
 				return {
-					"score": 3.5 if is_hard else 2.6,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(cmd_pos)}
-				}
-		"CRD-04":
-			# Emergency Medkit (3 BW)
-			for u in own_units:
-				if not (u is Dictionary):
-					continue
-				var hp := int(u.get("hp", 1))
-				var max_hp := int(u.get("max_hp", 2))
-				var st: Dictionary = u.get("statuses", {})
-				var bad := int(st.get("stunned", 0)) > 0 or int(st.get("burn", 0)) > 0 or int(st.get("crippled", 0)) > 0 or int(st.get("jammed", 0)) > 0
-				if hp < max_hp or bad:
-					var is_cmd := str(u.get("def_id", "")) == "CMD-01"
-					if is_cmd or hp <= 1 or bad:
-						return {
-							"score": 4.2 if is_cmd else 2.1,
-							"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": u.get("pos", [0, 0])}
-						}
-		"CRD-09":
-			# Fragmentation Armor (3 BW -> +2 Shield)
-			if cmd_pos.x >= 0:
-				return {
-					"score": 2.4 if int(snapshot.get("round", 1)) >= 2 else 1.2,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(cmd_pos)}
-				}
-		"CRD-05":
-			# Precision Airspace Scan (4 BW, 3x3)
-			var val := belief.get_area_sum(peak, 1, 2.0)
-			if val > 0.4:
-				return {
-					"score": 2.2 + val * 3.0,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(peak)}
-				}
-		"CRD-07":
-			# HE Cluster Airstrike (5 BW, 2x2)
-			var best_tl := Vector2i(0, 0)
-			var best_val := 0.0
-			for r in range(Contracts.BOARD_SIZE - 1):
-				for c in range(Contracts.BOARD_SIZE - 1):
-					var tl := Vector2i(r, c)
-					var s := belief.get_2x2_sum(tl, 2.4)
-					if _count_own_in_2x2(tl, own_units) > 0:
-						s -= 1.0
-					if s > best_val:
-						best_val = s
-						best_tl = tl
-			if best_val > 0.35:
-				return {
-					"score": 2.0 + best_val * 4.5,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(best_tl)}
-				}
-		"CRD-03":
-			# Global Frequency Silence (3 BW)
-			if int(snapshot.get("round", 1)) >= 3:
-				return {
-					"score": 2.2 if is_hard else 1.5,
+					"score": 4.4 if is_hard else 3.6,
 					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id}
 				}
-		"CRD-06":
-			# EMP Pulse (4 BW, 3x3)
-			var val := belief.get_area_sum(peak, 1, 1.5)
-			if val > 0.45 and _count_own_in_area(peak, 1, own_units) == 0:
-				return {
-					"score": 1.8 + val * 2.5,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(peak)}
-				}
 		"CRD-02":
-			# Smoke Screen (2 BW, 3x3)
-			if cmd_pos.x >= 0 and int(snapshot.get("round", 1)) >= 2:
+			# Global Optical Cloak (6 BW | GLOBAL): Cloak all allies
+			if rnd >= 2 and own_units.size() >= 3:
 				return {
-					"score": 1.4,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(cmd_pos)}
+					"score": 2.9,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id}
 				}
-		"CRD-01":
-			# Acoustic Decoy (2 BW)
-			var decoy_pos := Vector2i(rng.randi_range(2, 5), rng.randi_range(1, 6))
-			if not _is_wall(decoy_pos):
+		"CRD-03":
+			# Global Neural Collapse (7 BW | GLOBAL): Jam + cripple all enemies, silence, wipe mines/decoys
+			if rnd >= 2:
 				return {
-					"score": 1.1,
-					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(decoy_pos)}
+					"score": 4.2 if is_hard else 3.4,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id}
+				}
+		"CRD-04":
+			# Chronos Telemetry Rewind (7 BW | GLOBAL): Rewind all allies if Commander or squad injured
+			var cmd_hurt := false
+			var hurt_total := 0
+			for u in own_units:
+				if u is Dictionary:
+					var miss := int(u.get("max_hp", 2)) - int(u.get("hp", 2))
+					hurt_total += maxi(0, miss)
+					if str(u.get("def_id", "")) == "CMD-01" and int(u.get("hp", 6)) <= 3:
+						cmd_hurt = true
+			if rnd >= 3 and (cmd_hurt or hurt_total >= 4):
+				return {
+					"score": 5.0 if cmd_hurt else 3.2,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id}
+				}
+		"CRD-05":
+			# Dual Air-Bridge Rift (6 BW | MULTI_CELL_2): link near ally and near enemy peak
+			if rnd >= 2 and cmd_pos.x >= 0:
+				var a := Vector2i(clampi(cmd_pos.x + (-1 if player_id == 0 else 1), 0, 7), cmd_pos.y)
+				var b := peak
+				if a != b and not _is_blocked_wall(a, snapshot) and not _is_blocked_wall(b, snapshot):
+					return {
+						"score": 2.2,
+						"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(a), "target2": Contracts.vec_to_arr(b)}
+					}
+		"CRD-06":
+			# Laser Containment Wall (6 BW | ROW_OR_COL): 5-cell wall near peak
+			if rnd >= 2:
+				var axis := "row" if peak.x >= 2 and peak.x <= 5 else "col"
+				return {
+					"score": 2.4,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(peak), "axis": axis}
+				}
+		"CRD-07":
+			# Theater Cataclysm 4x4 (9 BW | AREA_4X4): immediate 2 dmg + burn + ping
+			var best_tl := Vector2i(0, 0)
+			var best_sc := -99.0
+			for r in range(5):
+				for c in range(5):
+					var tl := Vector2i(r, c)
+					var ev := 0.0
+					var own_in := 0
+					for dr in range(4):
+						for dc in range(4):
+							var cell := Vector2i(r + dr, c + dc)
+							ev += belief.get_combined_score(cell, 2.2)
+							if _is_tile_confirmed_enemy(cell, intel):
+								ev += 1.4
+					for ou in own_units:
+						if ou is Dictionary:
+							var op := Contracts.arr_to_vec(ou.get("pos", [-1, -1]))
+							if op.x >= r and op.x < r + 4 and op.y >= c and op.y < c + 4:
+								own_in += (3 if str(ou.get("def_id", "")) == "CMD-01" else 1)
+					var sc := ev * 3.8 - float(own_in) * 3.2
+					if sc > best_sc:
+						best_sc = sc
+						best_tl = tl
+			if best_sc > 3.2:
+				return {
+					"score": best_sc,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(best_tl)}
+				}
+		"CRD-08":
+			# Quadrant Phase Inversion (8 BW | QUADRANT_SWAP)
+			if rnd >= 3 and cmd_pos.x >= 0:
+				var q1_cell := cmd_pos
+				var q2_cell := Vector2i(7 - cmd_pos.x, 7 - cmd_pos.y)
+				if (q1_cell.x < 4) != (q2_cell.x < 4) or (q1_cell.y < 4) != (q2_cell.y < 4):
+					return {
+						"score": 2.3,
+						"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(q1_cell), "target2": Contracts.vec_to_arr(q2_cell)}
+					}
+		"CRD-09":
+			# Orbital Precision Kinetic Rod (8 BW | CELL): Global 3 true dmg piercing attach & shields + stun
+			var best_cell := peak
+			var best_val := belief.get_combined_score(peak, 2.5) * 4.5
+			if _is_tile_identified_commander(peak, intel):
+				best_val += 9.0
+			elif _is_tile_confirmed_enemy(peak, intel):
+				best_val += 5.0
+			for id_e in intel.get("identified", []):
+				if id_e is Dictionary:
+					var ic := Contracts.arr_to_vec(id_e.get("pos", [-1, -1]))
+					if not _is_wall(ic):
+						var sc := 10.5 if _is_tile_identified_commander(ic, intel) else 6.0
+						if sc > best_val:
+							best_val = sc
+							best_cell = ic
+			for pg in intel.get("pings", []):
+				if pg is Dictionary:
+					var pc := Contracts.arr_to_vec(pg.get("pos", [-1, -1]))
+					if not _is_wall(pc) and 5.4 > best_val:
+						best_val = 5.4
+						best_cell = pc
+			if best_val > 3.6 and not _is_wall(best_cell):
+				return {
+					"score": best_val,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id, "target": Contracts.vec_to_arr(best_cell)}
+				}
+		"CRD-10":
+			# Theater Nanite Overhaul (9 BW | GLOBAL): All allies +3 HP, +1 shield, purge debuffs
+			var damaged := 0
+			for u in own_units:
+				if u is Dictionary:
+					var miss := int(u.get("max_hp", 2)) - int(u.get("hp", 2))
+					damaged += maxi(0, miss)
+			if damaged >= 3 or (rnd >= 4 and own_units.size() >= 4):
+				return {
+					"score": 2.8 + float(damaged) * 0.9,
+					"cmd": {"type": "PLAY_CARD", "player": player_id, "card_id": card_id}
 				}
 	return {}
 
 
 func _get_card_cost(card_id: String) -> int:
 	if _cards_db.has(card_id):
-		return int(_cards_db[card_id].get("bw_cost", 3))
+		return int(_cards_db[card_id].get("bw_cost", 6))
 	match card_id:
-		"CRD-01", "CRD-02":
-			return 2
-		"CRD-03", "CRD-04", "CRD-08", "CRD-09":
-			return 3
-		"CRD-05", "CRD-06":
-			return 4
-		"CRD-07":
-			return 5
-		"CRD-10":
-			return 0
-	return 3
+		"CRD-02", "CRD-05", "CRD-06":
+			return 6
+		"CRD-03", "CRD-04":
+			return 7
+		"CRD-01", "CRD-08", "CRD-09":
+			return 8
+		"CRD-07", "CRD-10":
+			return 9
+	return 6
 
 
 func _unit_has_attach(def_id: String) -> bool:
 	return def_id == "REG-03" or def_id.begins_with("DEF-")
 
 
-func _get_move_candidates(def_id: String, pos: Vector2i, max_dist_override: int = 0) -> Array[Vector2i]:
+func _is_blocked_wall(p: Vector2i, snapshot: Dictionary) -> bool:
+	if _is_wall(p):
+		return true
+	for tw in snapshot.get("temp_walls", []):
+		if tw is Dictionary:
+			for c_arr in tw.get("cells", []):
+				if Contracts.arr_to_vec(c_arr) == p:
+					return true
+	return false
+
+
+func _get_move_candidates(def_id: String, pos: Vector2i, max_dist_override: int = 0, snapshot: Dictionary = {}) -> Array[Vector2i]:
 	var pat := Contracts.MovePattern.CROSS_4
 	match def_id:
-		"CMD-01", "RCN-01", "RCN-04":
+		"CMD-01", "RCN-01", "RCN-04", "DEF-05":
 			pat = Contracts.MovePattern.ORTH_DIAG_1_2
 		"REG-02":
 			pat = Contracts.MovePattern.DIAG_1
-		"REG-04", "AST-03", "DEF-02", "SUP-03":
+		"REG-04", "AST-03", "AST-05", "DEF-02", "SUP-03", "RCN-05":
 			pat = Contracts.MovePattern.ORTH_1_2
 		"SUP-02", "SUP-04", "RCN-03":
 			pat = Contracts.MovePattern.AROUND_8
-		"DEF-03":
+		"DEF-03", "DEF-04":
 			pat = Contracts.MovePattern.ORTH_1
 		"AST-04":
 			pat = Contracts.MovePattern.KNIGHT_L
@@ -883,13 +1029,13 @@ func _get_move_candidates(def_id: String, pos: Vector2i, max_dist_override: int 
 			var k_adj: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1)]
 			for d in k_adj:
 				var dest1: Vector2i = pos + d
-				if _in_bounds(dest1) and not _is_wall(dest1):
+				if _in_bounds(dest1) and not _is_blocked_wall(dest1, snapshot):
 					kout.append(dest1)
 			return kout
 		var k_offs: Array[Vector2i] = [Vector2i(-2, -1), Vector2i(-2, 1), Vector2i(-1, -2), Vector2i(-1, 2), Vector2i(1, -2), Vector2i(1, 2), Vector2i(2, -1), Vector2i(2, 1)]
 		for koff in k_offs:
 			var kdest: Vector2i = pos + koff
-			if _in_bounds(kdest) and not _is_wall(kdest):
+			if _in_bounds(kdest) and not _is_blocked_wall(kdest, snapshot):
 				kout.append(kdest)
 		return kout
 
@@ -913,7 +1059,7 @@ func _get_move_candidates(def_id: String, pos: Vector2i, max_dist_override: int 
 	for d in dirs:
 		for step in range(1, max_d + 1):
 			var dest := pos + d * step
-			if not _in_bounds(dest) or _is_wall(dest):
+			if not _in_bounds(dest) or _is_blocked_wall(dest, snapshot):
 				break
 			out.append(dest)
 	return out
@@ -1030,7 +1176,9 @@ func _is_relay(p: Vector2i) -> bool:
 func _in_shrink_zone(p: Vector2i, shrink_phase: int) -> bool:
 	if shrink_phase <= 0:
 		return false
-	var margin := 1 if shrink_phase == 1 else 2
+	if shrink_phase >= 4:
+		return true
+	var margin := mini(shrink_phase, 3)
 	return p.x < margin or p.x >= Contracts.BOARD_SIZE - margin or p.y < margin or p.y >= Contracts.BOARD_SIZE - margin
 
 

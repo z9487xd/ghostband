@@ -13,10 +13,10 @@ extends RefCounted
 const UNIT_IDS: Array[String] = [
 	"cmd_01",
 	"reg_01", "reg_02", "reg_03", "reg_04", "reg_05",
-	"ast_01", "ast_02", "ast_03", "ast_04",
-	"def_01", "def_02", "def_03", "def_04",
-	"sup_01", "sup_02", "sup_03", "sup_04",
-	"rcn_01", "rcn_02", "rcn_03", "rcn_04",
+	"ast_01", "ast_02", "ast_03", "ast_04", "ast_05",
+	"def_01", "def_02", "def_03", "def_04", "def_05",
+	"sup_01", "sup_02", "sup_03", "sup_04", "sup_05",
+	"rcn_01", "rcn_02", "rcn_03", "rcn_04", "rcn_05",
 ]
 
 const REQUIRED_CUTINS: Array[String] = [
@@ -100,24 +100,30 @@ func run() -> Dictionary:
 	_passed = 0
 	_failed = 0
 
-	# 1. 34 unit 2D sprites
+	# 1. All 52 unit 2D sprites + 52 animated 4x4 sprite sheets
 	var missing_sprites := 0
+	var missing_sheets := 0
 	for uid in UNIT_IDS:
 		for team in ["p1", "p2"]:
 			var p := "res://assets/sprites/units/unit_%s_%s.png" % [uid, team]
 			if not FileAccess.file_exists(p):
 				print("    [MISSING] %s" % p)
 				missing_sprites += 1
-	_check(missing_sprites == 0, "All 44 unit 2D sprites exist (missing=%d)" % missing_sprites)
+			var sp := "res://assets/sprites/units/sheet_%s_%s.png" % [uid, team]
+			if not FileAccess.file_exists(sp):
+				print("    [MISSING] %s" % sp)
+				missing_sheets += 1
+	_check(missing_sprites == 0, "All 52 unit 2D sprites exist (missing=%d)" % missing_sprites)
+	_check(missing_sheets == 0, "All 52 animated 4x4 unit sprite sheets exist (missing=%d)" % missing_sheets)
 
-	# 2. 22 comic portraits
+	# 2. All 26 comic portraits
 	var missing_portraits := 0
 	for uid in UNIT_IDS:
 		var p := "res://assets/sprites/portraits/portrait_%s.png" % uid
 		if not FileAccess.file_exists(p):
 			print("    [MISSING] %s" % p)
 			missing_portraits += 1
-	_check(missing_portraits == 0, "All 22 comic portraits exist (missing=%d)" % missing_portraits)
+	_check(missing_portraits == 0, "All 26 comic portraits exist (missing=%d)" % missing_portraits)
 
 	# 3. 14 cut-in hero busts
 	var missing_cutins := 0
@@ -128,14 +134,42 @@ func run() -> Dictionary:
 			missing_cutins += 1
 	_check(missing_cutins == 0, "All 14 Super Cut-In PNGs exist (missing=%d)" % missing_cutins)
 
-	# 4. 6 comic_*.gdshader shaders
+	# 4. 6 comic_*.gdshader + 2 2XKO VFX/Post shaders
 	var missing_shaders := 0
 	for sh in REQUIRED_SHADERS:
 		var p := "res://shaders/" + sh
 		if not FileAccess.file_exists(p):
 			print("    [MISSING] %s" % p)
 			missing_shaders += 1
-	_check(missing_shaders == 0, "All 6 comic_*.gdshader files exist (missing=%d)" % missing_shaders)
+	for sh2 in ["vfx_2xko_cel.gdshader", "cutin_2xko_post.gdshader"]:
+		var p2: String = "res://shaders/" + str(sh2)
+		if not FileAccess.file_exists(p2):
+			print("    [MISSING] %s" % p2)
+			missing_shaders += 1
+	_check(missing_shaders == 0, "All 8 comic + 2XKO .gdshader files exist (missing=%d)" % missing_shaders)
+
+	# 4b. 8 externally hand-crafted 2XKO painterly VFX flipbooks + 2 bespoke UI backdrops
+	var missing_2xko := 0
+	for fx in [
+		"vfx_2xko_slash.png",
+		"vfx_2xko_explosion.png",
+		"vfx_2xko_beam.png",
+		"vfx_2xko_emp.png",
+		"vfx_2xko_radar.png",
+		"vfx_2xko_shield.png",
+		"vfx_2xko_vortex.png",
+		"vfx_2xko_impact_frames.png",
+	]:
+		var fp: String = "res://assets/vfx/2xko/" + str(fx)
+		if not FileAccess.file_exists(fp):
+			print("    [MISSING] %s" % fp)
+			missing_2xko += 1
+	for bgf in ["bg_main_menu.png", "bg_battle_warroom.png"]:
+		var bp: String = "res://assets/ui/" + str(bgf)
+		if not FileAccess.file_exists(bp):
+			print("    [MISSING] %s" % bp)
+			missing_2xko += 1
+	_check(missing_2xko == 0, "All 8 2XKO VFX flipbooks + 2 UI backdrops exist (missing=%d)" % missing_2xko)
 
 	# 5. 16 required WAV audio files
 	var missing_audio := 0

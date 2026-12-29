@@ -68,10 +68,12 @@ func new_match(seed_val: int = 2026, timer_enabled: bool = false, match_id: Stri
 		"mines": [],
 		"decoys": [],
 		"zones": [],
+		"rifts": [],
+		"temp_walls": [],
 		"pending_airstrikes": [],
 		"players": [
-			_create_player_state(6, rng),
-			_create_player_state(8, rng)
+			_create_player_state(8, rng),
+			_create_player_state(10, rng)
 		],
 		"pending_airstrike_alert": [false, false],
 		"winner": -1,
@@ -90,6 +92,7 @@ func _create_player_state(initial_bw: int, rng: RandomNumberGenerator) -> Dictio
 		relays["%d,%d" % [rpos.x, rpos.y]] = 0
 	return {
 		"bw": initial_bw,
+		"bw_spent_accum": 0,
 		"deck": deck,
 		"hand": hand,
 		"discard": [],
@@ -230,6 +233,8 @@ func _create_unit(uid: String, owner: int, def_id: String, pos: Vector2i) -> Dic
 		"owner": owner,
 		"def_id": def_id,
 		"pos": pos,
+		"prev_pos": pos,
+		"history": [{ "round": int(state.get("round", 1)), "pos": pos, "hp": hp }],
 		"hp": hp,
 		"max_hp": hp,
 		"shield": 0,
@@ -239,6 +244,8 @@ func _create_unit(uid: String, owner: int, def_id: String, pos: Vector2i) -> Dic
 		"acted": false,
 		"extra_moves": 0,
 		"extra_move_max_dist": 0,
+		"free_move_turns": 0,
+		"chrono_shield_turns": 0,
 		"attached_to": "",
 		"attached_unit": "",
 		"statuses": {
@@ -258,6 +265,24 @@ func _create_unit(uid: String, owner: int, def_id: String, pos: Vector2i) -> Dic
 		"reflect_turns": 0,
 		"track_token_by_obs": {}
 	}
+
+func _is_blocked_wall(pos: Vector2i) -> bool:
+	if BoardGeo.is_wall(pos):
+		return true
+	for tw in state.get("temp_walls", []):
+		if (tw.get("cells", []) as Array).has(pos):
+			return true
+	return false
+
+func _spend_bw(player: int, amount: int, events: Array) -> void:
+	if amount <= 0:
+		return
+	var p: Dictionary = state["players"][player]
+	p["bw"] = maxi(0, int(p["bw"]) - amount)
+	p["bw_spent_accum"] = int(p.get("bw_spent_accum", 0)) + amount
+	while int(p["bw_spent_accum"]) >= 6:
+		p["bw_spent_accum"] = int(p["bw_spent_accum"]) - 6
+		draw_cards(player, 1, events)
 
 func _place_unit_with_attach(u: Dictionary) -> void:
 	var pos: Vector2i = u["pos"]
@@ -428,23 +453,25 @@ func validate_action(cmd: Dictionary) -> Dictionary:
 		var has_extra_slot := int(unit.get("extra_moves", 0)) > 0
 		if not has_regular_slot and not has_extra_slot:
 			return { "ok": false, "reason": "no_move_slot" }
-		var move_cost := int(udef.get("move_bw", 1))
-		if bool(unit["statuses"].get("crippled", false)):
+		var move_cost := 0 if int(unit.get("free_move_turns", 0)) > 0 else int(udef.get("move_bw", 1))
+		if move_cost > 0 and bool(unit["statuses"].get("crippled", false)):
 			move_cost += 1
 		if bw < move_cost:
 			return { "ok": false, "reason": "insufficient_bw" }
 		var target := Contracts.arr_to_vec(cmd.get("target", [-1, -1]))
-		if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+		if not BoardGeo.in_bounds(target) or _is_blocked_wall(target):
 			return { "ok": false, "reason": "blocked_cell" }
 		var max_dist := -1
 		if not has_regular_slot and has_extra_slot:
-			max_dist = int(unit.get("extra_move_max_dist", 1))
+			var emd := int(unit.get("extra_move_max_dist", 0))
+			if emd > 0:
+				max_dist = emd
 		var cands := BoardGeo.get_move_candidates(unit["pos"], str(udef.get("move_pattern", "CROSS_4")), max_dist)
 		if not cands.has(target):
 			return { "ok": false, "reason": "illegal_move_geom" }
 		var steps := BoardGeo.get_ray_steps(unit["pos"], target)
 		for st_pos in steps:
-			if BoardGeo.is_wall(st_pos):
+			if _is_blocked_wall(st_pos):
 				return { "ok": false, "reason": "wall_in_path" }
 		# Friendly destination check (NEVER checks hidden enemy occupancy)
 		var allies_at_dest := IntelManager.get_units_at(state, target, player)
@@ -465,7 +492,7 @@ func validate_action(cmd: Dictionary) -> Dictionary:
 		if bw < int(udef.get("basic_atk_bw", 1)):
 			return { "ok": false, "reason": "insufficient_bw" }
 		var target := Contracts.arr_to_vec(cmd.get("target", [-1, -1]))
-		if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+		if not BoardGeo.in_bounds(target) or _is_blocked_wall(target):
 			return { "ok": false, "reason": "bad_target" }
 		if BoardGeo.d_inf(unit["pos"], target) != 1:
 			return { "ok": false, "reason": "out_of_range" }
@@ -509,26 +536,31 @@ func validate_action(cmd: Dictionary) -> Dictionary:
 	return { "ok": false, "reason": "unknown_action" }
 
 func _validate_card_targets(player: int, cid: String, cmd: Dictionary) -> Dictionary:
-	var target := Contracts.arr_to_vec(cmd.get("target", [-1, -1]))
+	var target := Contracts.arr_to_vec(cmd.get("target", [3, 3]))
 	match cid:
-		"CRD-01": # Acoustic Decoy: any non-wall cell
-			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+		"CRD-01", "CRD-02", "CRD-03", "CRD-04", "CRD-10": # GLOBAL strategic operations
+			pass
+		"CRD-05": # Dual Rift: 2 non-wall cells anywhere on the map
+			var t2 := Contracts.arr_to_vec(cmd.get("target2", [5, 5]))
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target):
 				return { "ok": false, "reason": "bad_target" }
-		"CRD-02", "CRD-05", "CRD-06": # 3x3 anywhere
+			if not BoardGeo.in_bounds(t2) or _is_blocked_wall(t2) or t2 == target:
+				return { "ok": false, "reason": "bad_dest" }
+		"CRD-06": # 5-cell Laser Containment Wall anywhere
 			if not BoardGeo.in_bounds(target):
 				return { "ok": false, "reason": "bad_target" }
-		"CRD-07": # 2x2 anywhere
-			if not BoardGeo.in_bounds(target) or target.x > 6 or target.y > 6:
+		"CRD-07": # 4x4 Cataclysm anywhere
+			if not BoardGeo.in_bounds(target):
 				return { "ok": false, "reason": "bad_target" }
-		"CRD-04", "CRD-09": # 1 ally
-			if IntelManager.get_units_at(state, target, player).is_empty():
-				return { "ok": false, "reason": "no_ally" }
-		"CRD-08": # up to 2 allies
-			var ok1 := not IntelManager.get_units_at(state, target, player).is_empty()
-			if not ok1:
-				return { "ok": false, "reason": "no_ally" }
-		"CRD-03", "CRD-10":
-			pass
+		"CRD-08": # Quadrant Swap: any 2 cells in different quadrants (or default q1=0, q2=3)
+			if cmd.has("target") and cmd.has("target2"):
+				var q1 := BoardGeo.get_quadrant_idx(target)
+				var q2 := BoardGeo.get_quadrant_idx(Contracts.arr_to_vec(cmd["target2"]))
+				if q1 == q2:
+					return { "ok": false, "reason": "bad_dest" }
+		"CRD-09": # Orbital Precision Kinetic Rod: any cell globally
+			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+				return { "ok": false, "reason": "bad_target" }
 	return { "ok": true, "reason": "" }
 
 func _validate_unit_skill_target(player: int, unit: Dictionary, skill_id: String, udef: Dictionary, cmd: Dictionary) -> Dictionary:
@@ -554,7 +586,7 @@ func _validate_unit_skill_target(player: int, unit: Dictionary, skill_id: String
 			if not BoardGeo.in_bounds(target) or BoardGeo.d_inf(pos, target) > 2:
 				return { "ok": false, "reason": "out_of_range" }
 		"claymore_mine":
-			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target) or BoardGeo.d1(pos, target) != 1:
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target) or BoardGeo.d1(pos, target) != 1:
 				return { "ok": false, "reason": "out_of_range" }
 			if not IntelManager.get_units_at(state, target, player).is_empty():
 				return { "ok": false, "reason": "friendly_on_target" }
@@ -566,24 +598,17 @@ func _validate_unit_skill_target(player: int, unit: Dictionary, skill_id: String
 				return { "ok": false, "reason": "out_of_range" }
 			if IntelManager.get_units_at(state, target, player).is_empty():
 				return { "ok": false, "reason": "no_ally" }
-		"rappel_relay":
-			if not BoardGeo.in_bounds(target) or BoardGeo.d_inf(pos, target) > 2:
-				return { "ok": false, "reason": "out_of_range" }
-			var allies := IntelManager.get_units_at(state, target, player)
-			if allies.is_empty():
-				return { "ok": false, "reason": "no_ally" }
-			var dest := Contracts.arr_to_vec(cmd.get("target2", [-1, -1]))
-			if not BoardGeo.in_bounds(dest) or BoardGeo.is_wall(dest) or BoardGeo.d_inf(target, dest) != 1:
-				return { "ok": false, "reason": "bad_dest" }
+		"rappel_relay": # SUP-03 Active Mobility Grid (SELF cast, grants 5x5 allies including self 0 BW free move!)
+			pass
 		"sar_strip_scan":
 			var axis := str(cmd.get("axis", "row"))
 			if axis != "row" and axis != "col":
 				return { "ok": false, "reason": "bad_axis" }
 		"em_tag":
-			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target) or BoardGeo.d_inf(pos, target) > 3:
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target) or BoardGeo.d_inf(pos, target) > 3:
 				return { "ok": false, "reason": "out_of_range" }
 		"shadow_blink":
-			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target):
 				return { "ok": false, "reason": "bad_target" }
 			var bd := BoardGeo.d_inf(pos, target)
 			if bd < 1 or bd > 3:
@@ -591,14 +616,22 @@ func _validate_unit_skill_target(player: int, unit: Dictionary, skill_id: String
 			if not IntelManager.get_units_at(state, target, player).is_empty():
 				return { "ok": false, "reason": "friendly_on_target" }
 		"tac_extraction":
-			if not BoardGeo.in_bounds(target) or BoardGeo.is_wall(target):
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target):
 				return { "ok": false, "reason": "bad_target" }
 			if not IntelManager.get_units_at(state, target, player).is_empty():
 				return { "ok": false, "reason": "friendly_on_target" }
 		"high_alt_sweep":
 			if not BoardGeo.in_bounds(target) or BoardGeo.d_inf(pos, target) > 4:
 				return { "ok": false, "reason": "out_of_range" }
-		"reflect_shield", "wideband_jammer", "aps_vigilance", "df_dual_band", "shock_ram":
+		"chrono_anchor":
+			if not BoardGeo.in_bounds(target) or BoardGeo.d_inf(pos, target) > 3:
+				return { "ok": false, "reason": "out_of_range" }
+			if IntelManager.get_units_at(state, target, player).is_empty():
+				return { "ok": false, "reason": "no_ally" }
+		"remote_jam_lock":
+			if not BoardGeo.in_bounds(target) or _is_blocked_wall(target) or BoardGeo.d_inf(pos, target) > 5 or BoardGeo.d_inf(pos, target) < 1:
+				return { "ok": false, "reason": "out_of_range" }
+		"reflect_shield", "wideband_jammer", "aps_vigilance", "df_dual_band", "shock_ram", "em_siphon", "med_sweep_wave":
 			pass
 	return { "ok": true, "reason": "" }
 
@@ -660,22 +693,22 @@ func _exec_submit_deploy(player: int, placements: Array, events: Array) -> void:
 func _exec_move(player: int, cmd: Dictionary, events: Array) -> void:
 	var unit: Dictionary = state["units"][str(cmd["unit_id"])]
 	var udef: Dictionary = unit_defs[str(unit["def_id"])]
-	var p: Dictionary = state["players"][player]
-	var move_cost := int(udef.get("move_bw", 1))
-	if bool(unit["statuses"].get("crippled", false)):
+	var move_cost := 0 if int(unit.get("free_move_turns", 0)) > 0 else int(udef.get("move_bw", 1))
+	if move_cost > 0 and bool(unit["statuses"].get("crippled", false)):
 		move_cost += 1
-	p["bw"] = int(p["bw"]) - move_cost
+	_spend_bw(player, move_cost, events)
 	if not bool(unit["moved"]):
 		unit["moved"] = true
 	else:
 		unit["extra_moves"] = int(unit["extra_moves"]) - 1
 	var target := Contracts.arr_to_vec(cmd["target"])
-	_perform_unit_move(unit, target, false, events)
+	_perform_unit_move(unit, target, move_cost == 0, events)
 
 func _perform_unit_move(unit: Dictionary, target: Vector2i, is_free_relay: bool, events: Array) -> void:
 	var player := int(unit["owner"])
 	var enemy := 1 - player
 	var start_pos: Vector2i = unit["pos"]
+	unit["prev_pos"] = start_pos
 	var udef: Dictionary = unit_defs[str(unit["def_id"])]
 	# Detach if moving away
 	_detach_unit(unit)
@@ -730,6 +763,19 @@ func _perform_unit_move(unit: Dictionary, target: Vector2i, is_free_relay: bool,
 
 	if int(unit.get("hp", 0)) > 0:
 		unit["pos"] = actual_end
+		# Check Dual Rift portal teleportation (CRD-05)!
+		for rf in state.get("rifts", []):
+			var ra: Vector2i = rf["a"]
+			var rb: Vector2i = rf["b"]
+			var exit_pos := Vector2i(-1, -1)
+			if actual_end == ra:
+				exit_pos = rb
+			elif actual_end == rb:
+				exit_pos = ra
+			if exit_pos.x >= 0 and not _is_blocked_wall(exit_pos) and IntelManager.get_units_at(state, exit_pos).is_empty():
+				actual_end = exit_pos
+				unit["pos"] = actual_end
+				break
 		# Attach if landing on a friendly unit
 		var allies_here := IntelManager.get_units_at(state, actual_end, player)
 		for a in allies_here:
@@ -796,8 +842,7 @@ func _exec_basic_attack(player: int, cmd: Dictionary, events: Array) -> void:
 	var enemy := 1 - player
 	var unit: Dictionary = state["units"][str(cmd["unit_id"])]
 	var udef: Dictionary = unit_defs[str(unit["def_id"])]
-	var p: Dictionary = state["players"][player]
-	p["bw"] = int(p["bw"]) - int(udef.get("basic_atk_bw", 1))
+	_spend_bw(player, int(udef.get("basic_atk_bw", 1)), events)
 	unit["acted"] = true
 	var target_pos := Contracts.arr_to_vec(cmd["target"])
 	var dmg := int(udef.get("basic_atk_dmg", 1))
@@ -846,7 +891,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 			if not BoardGeo.in_bounds(nxt):
 				break
 			end_c = nxt
-			if BoardGeo.is_wall(nxt):
+			if _is_blocked_wall(nxt):
 				break
 		cast_to = end_c
 	events.append({
@@ -861,14 +906,14 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 
 	if skill_id == "cmd_scan":
 		var cost := get_effective_skill_bw(unit, 5)
-		p["bw"] = int(p["bw"]) - cost
+		_spend_bw(player, cost, events)
 		unit["cmd_scan_used"] = true
 		for cell in BoardGeo.get_area_3x3(target):
 			IntelManager.add_identified(state, player, cell, true, 1, events)
 		return
 	elif skill_id == "cmd_cloak":
 		var cost := get_effective_skill_bw(unit, 4)
-		p["bw"] = int(p["bw"]) - cost
+		_spend_bw(player, cost, events)
 		unit["cmd_cloak_used"] = true
 		var ally := _pick_ally_at(target, player)
 		if not ally.is_empty():
@@ -879,7 +924,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 
 	var base_bw := int(udef.get("skill_bw", 0))
 	var cost := get_effective_skill_bw(unit, base_bw)
-	p["bw"] = int(p["bw"]) - cost
+	_spend_bw(player, cost, events)
 	unit["cd"] = int(udef.get("skill_cd", 0))
 
 	match skill_id:
@@ -918,7 +963,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 					break
 				if not e_cmd.is_empty() and BoardGeo.d_inf(cur, e_cmd_pos) == 1:
 					grazed = true
-				if BoardGeo.is_wall(cur):
+				if _is_blocked_wall(cur):
 					CombatPipeline.record_cue(tracker, Contracts.AudioCue.WALL_RICOCHET)
 					break
 				var units_here := IntelManager.get_units_at(state, cur)
@@ -992,10 +1037,16 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				var box := IntelManager.add_noise(state, enemy, target, 1, 1)
 				events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
 		"rappel_relay":
-			var ally := _pick_ally_at(target, player)
-			var dest := Contracts.arr_to_vec(cmd.get("target2", [-1, -1]))
-			if not ally.is_empty() and not bool(ally["statuses"].get("stunned", false)):
-				_perform_unit_move(ally, dest, true, events)
+			# ACTIVE SKILL (NOT PASSIVE): All allies within 5x5 (d_inf <= 2) INCLUDING SUP-03 herself get FREE MOVE (0 BW) + 1 extra move this turn!
+			var origin_r: Vector2i = unit["pos"]
+			for uid_r in state["units"].keys():
+				var au: Dictionary = state["units"][uid_r]
+				if int(au["owner"]) == player and int(au.get("hp", 0)) > 0:
+					if BoardGeo.d_inf(origin_r, au["pos"]) <= 2:
+						au["free_move_turns"] = 1
+						au["extra_moves"] = int(au.get("extra_moves", 0)) + 1
+						au["extra_move_max_dist"] = 0
+						au["statuses"]["crippled"] = false
 		"df_dual_band":
 			_exec_df_dual_band(player, unit, events)
 		"sar_strip_scan":
@@ -1017,7 +1068,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 					IntelManager.add_mark(state, player, victim, 2)
 				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": true, "refund_bw": 0 })
 			else:
-				p["bw"] = int(p["bw"]) + 1
+				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 1)
 				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": false, "refund_bw": 1 })
 		"shadow_blink":
 			var tracker := CombatPipeline.new_cue_tracker()
@@ -1060,7 +1111,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				if int(vu.get("hp", 0)) > 0:
 					var push_dir := Vector2i(signi(vpos.x - origin.x), signi(vpos.y - origin.y))
 					var push_dest := vpos + push_dir
-					if push_dir != Vector2i.ZERO and BoardGeo.in_bounds(push_dest) and not BoardGeo.is_wall(push_dest):
+					if push_dir != Vector2i.ZERO and BoardGeo.in_bounds(push_dest) and not _is_blocked_wall(push_dest):
 						if IntelManager.get_units_at(state, push_dest).is_empty():
 							_detach_unit(vu)
 							vu["pos"] = push_dest
@@ -1091,7 +1142,6 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 						if str(ally_u["id"]) != str(unit["id"]) and not bool(ally_u["statuses"].get("stunned", false)):
 							escort_entries.append({"unit": ally_u, "delta": d})
 							break
-			# Check if target tile has enemy -> mutual contact ping without overwriting enemy
 			var enemy_at_t := IntelManager.get_units_at(state, target, enemy)
 			if not enemy_at_t.is_empty():
 				IntelManager.add_ping(state, player, target, enemy_at_t.size(), true, 1, events)
@@ -1099,6 +1149,7 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				events.append({ "type": "CONTACT_COLLISION", "observer": -1, "pos": Contracts.vec_to_arr(target) })
 			else:
 				_detach_unit(unit)
+				unit["prev_pos"] = origin
 				unit["pos"] = target
 				events.append({
 					"type": "UNIT_MOVED",
@@ -1118,12 +1169,13 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				for esc in escort_entries:
 					var au: Dictionary = esc["unit"]
 					var dest_a: Vector2i = target + (esc["delta"] as Vector2i)
-					if int(au.get("hp", 0)) <= 0 or not BoardGeo.in_bounds(dest_a) or BoardGeo.is_wall(dest_a):
+					if int(au.get("hp", 0)) <= 0 or not BoardGeo.in_bounds(dest_a) or _is_blocked_wall(dest_a):
 						continue
 					if not IntelManager.get_units_at(state, dest_a).is_empty():
 						continue
 					var old_a: Vector2i = au["pos"]
 					_detach_unit(au)
+					au["prev_pos"] = old_a
 					au["pos"] = dest_a
 					events.append({
 						"type": "UNIT_MOVED",
@@ -1144,7 +1196,6 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 						for eu in IntelManager.get_units_at(state, scell, enemy):
 							if not IntelManager.is_unit_cloaked(state, eu):
 								IntelManager.add_mark(state, player, eu, 2)
-			# Center tile also receives remote EM Jam for 1 turn!
 			var center_victim := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
 			if not center_victim.is_empty():
 				center_victim["statuses"]["jammed"] = true
@@ -1155,6 +1206,58 @@ func _exec_use_skill(player: int, cmd: Dictionary, events: Array) -> void:
 				"sector_idx": 0,
 				"audio_cue": Contracts.AudioCue.RELAY_PULSE
 			})
+		"em_siphon":
+			# AST-05: 5x5 nova 1 dmg to all enemies -> heal 1 HP & refund 1 BW per enemy hit!
+			var origin_es: Vector2i = unit["pos"]
+			var tracker_es := CombatPipeline.new_cue_tracker()
+			var hits := 0
+			var targets_es: Array[Dictionary] = []
+			for uid_e in state["units"].keys():
+				var eu: Dictionary = state["units"][uid_e]
+				if int(eu["owner"]) == enemy and int(eu.get("hp", 0)) > 0 and BoardGeo.d_inf(origin_es, eu["pos"]) <= 2:
+					targets_es.append(eu)
+			for eu in targets_es:
+				hits += 1
+				CombatPipeline.apply_hit_to_unit(state, eu, 1, player, str(unit["id"]), "skill", false, false, false, false, tracker_es, events, Callable(self, "draw_cards"))
+			if hits > 0:
+				if not bool(unit["statuses"].get("crippled", false)):
+					unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + hits)
+				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + hits)
+			events.append({
+				"type": "BLIND_FIRE_AUDIO",
+				"observer": player,
+				"attacker": player,
+				"pos": Contracts.vec_to_arr(origin_es),
+				"audio_cue": int(tracker_es["cue"]),
+				"layered_shield_tail": bool(tracker_es["layered_shield_tail"])
+			})
+		"chrono_anchor":
+			# DEF-05: Place 2-turn Chrono-Anchor Shield on 1 ally within 3 tiles!
+			var ally_ca := _pick_ally_at(target, player)
+			if not ally_ca.is_empty():
+				ally_ca["chrono_shield_turns"] = 2
+		"med_sweep_wave":
+			# SUP-05: 3x3 heal all allies +2 HP, clear burn/jam, and identify enemies inside 3x3!
+			var cells_ms := BoardGeo.get_area_3x3(unit["pos"])
+			for mc in cells_ms:
+				for au in IntelManager.get_units_at(state, mc, player):
+					if not bool(au["statuses"].get("crippled", false)):
+						au["hp"] = mini(int(au["max_hp"]), int(au["hp"]) + 2)
+					au["statuses"]["burn"] = 0
+					au["statuses"]["jammed"] = false
+				IntelManager.add_identified(state, player, mc, false, 1, events)
+		"remote_jam_lock":
+			# RCN-05: 5-tile range jam + ping + mark (refund 1 BW if empty)
+			var victim_rj := CombatPipeline.resolve_single_target_unit(state, target, enemy, false)
+			if not victim_rj.is_empty():
+				victim_rj["statuses"]["jammed"] = true
+				IntelManager.add_ping(state, player, target, 1, true, 1, events)
+				if not IntelManager.is_passive_disabled(state, unit):
+					IntelManager.add_mark(state, player, victim_rj, 2)
+				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": true, "refund_bw": 0 })
+			else:
+				p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 1)
+				events.append({ "type": "EM_TAG_RESULT", "observer": player, "attacker": player, "hit": false, "refund_bw": 1 })
 
 func _exec_df_dual_band(player: int, unit: Dictionary, events: Array) -> void:
 	var enemy := 1 - player
@@ -1251,95 +1354,168 @@ func _exec_play_card(player: int, cmd: Dictionary, events: Array) -> void:
 	var p: Dictionary = state["players"][player]
 	var cid := str(cmd["card_id"])
 	var cdef: Dictionary = card_defs[cid]
-	p["bw"] = int(p["bw"]) - int(cdef.get("bw_cost", 0))
+	_spend_bw(player, int(cdef.get("bw_cost", 0)), events)
 	p["hand"].erase(cid)
 	p["discard"].append(cid)
 	p["card_played_this_turn"] = true
-	var target := Contracts.arr_to_vec(cmd.get("target", [0, 0]))
+	var target := Contracts.arr_to_vec(cmd.get("target", [3, 3]))
 	events.append({ "type": "CARD_PLAYED", "observer": -1, "player": player, "card_id": cid, "target": Contracts.vec_to_arr(target) })
 
 	match cid:
-		"CRD-01": # Acoustic Decoy
-			var nref := "DECOY_%d" % int(state["next_uid"])
-			state["next_uid"] = int(state["next_uid"]) + 1
-			var box := IntelManager.add_noise(state, enemy, target, 1, 2, nref)
-			state["decoys"].append({
-				"id": nref,
+		"CRD-01": # Orbital Omniscan (8 BW | GLOBAL): True-sight identify & ping ALL enemy units!
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u["owner"]) == enemy and int(u.get("hp", 0)) > 0:
+					IntelManager.add_ping(state, player, u["pos"], 1, true, 1, events)
+					IntelManager.add_identified(state, player, u["pos"], true, 1, events)
+		"CRD-02": # Global Optical Cloak (6 BW | GLOBAL): All allied units enter anti-recon Cloak this round!
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u["owner"]) == player and int(u.get("hp", 0)) > 0:
+					u["statuses"]["cloak_turns"] = maxi(int(u["statuses"].get("cloak_turns", 0)), 1)
+		"CRD-03": # Global Neural Collapse (7 BW | GLOBAL): All enemies jammed + crippled, silence + clear enemy mines & decoys!
+			state["players"][enemy]["global_silence"] = 1
+			state["players"][enemy]["suppress_next_supply_relay_bw"] = true
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u["owner"]) == enemy and int(u.get("hp", 0)) > 0:
+					u["statuses"]["jammed"] = true
+					u["statuses"]["crippled"] = true
+			var keep_m: Array = []
+			for m in state["mines"]:
+				if int(m["owner"]) != enemy:
+					keep_m.append(m)
+			state["mines"] = keep_m
+			var enemy_decoy_cells: Array[Vector2i] = []
+			for d in state.get("decoys", []):
+				if int(d.get("owner", -1)) == enemy:
+					enemy_decoy_cells.append(d["pos"])
+			for dc in enemy_decoy_cells:
+				IntelManager.destroy_decoys_at(state, enemy, dc, events)
+		"CRD-04": # Chronos Telemetry Rewind (7 BW | GLOBAL): Rewind all alive allies to 2 rounds ago!
+			var target_round := maxi(1, int(state["round"]) - 2)
+			var allies_rw: Array[Dictionary] = []
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u["owner"]) == player and int(u.get("hp", 0)) > 0:
+					allies_rw.append(u)
+					_detach_unit(u)
+			for u in allies_rw:
+				var hist: Array = u.get("history", [])
+				var chosen: Dictionary = hist[0] if not hist.is_empty() else {}
+				for h in hist:
+					if int(h.get("round", 1)) >= target_round:
+						chosen = h
+						break
+				if not chosen.is_empty():
+					var rpos: Vector2i = chosen.get("pos", u["pos"])
+					var old_p: Vector2i = u["pos"]
+					if BoardGeo.in_bounds(rpos) and not _is_blocked_wall(rpos) and IntelManager.get_units_at(state, rpos, player).size() < 2:
+						u["pos"] = rpos
+						events.append({ "type": "UNIT_MOVED", "observer": -1, "owner": player, "unit_id": str(u["id"]), "from": Contracts.vec_to_arr(old_p), "to": Contracts.vec_to_arr(rpos), "collided": false })
+					u["hp"] = mini(int(u["max_hp"]), maxi(int(u["hp"]), int(chosen.get("hp", u["hp"]))))
+				u["statuses"]["burn"] = 0
+				u["statuses"]["crippled"] = false
+				u["statuses"]["stunned"] = false
+				u["statuses"]["jammed"] = false
+				IntelManager.remove_tracked_for_unit(state, u)
+		"CRD-05": # Dual Air-Bridge Rift (6 BW | MULTI_CELL_2): Link any 2 non-wall cells globally for 2 rounds!
+			var t2 := Contracts.arr_to_vec(cmd.get("target2", Vector2i(7 - target.x, 7 - target.y)))
+			state["rifts"].append({
+				"id": "R_%d" % int(state["next_uid"]),
 				"owner": player,
-				"pos": target,
-				"turns_left": 2,
-				"noise_ref_id": nref
-			})
-			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
-		"CRD-02": # Smoke Screen
-			state["zones"].append({
-				"id": "Z_%d" % int(state["next_uid"]),
-				"type": "smoke",
-				"center": target,
-				"owner": player,
+				"a": target,
+				"b": t2,
 				"turns_left": 2
 			})
 			state["next_uid"] = int(state["next_uid"]) + 1
-		"CRD-03": # Global Silence
-			state["players"][enemy]["global_silence"] = 1
-			state["players"][enemy]["suppress_next_supply_relay_bw"] = true
-		"CRD-04": # Emergency Medkit
-			var ally := _pick_ally_at(target, player)
-			if not ally.is_empty():
-				ally["hp"] = mini(int(ally["max_hp"]), int(ally["hp"]) + 2)
-				ally["statuses"]["burn"] = 0
-				ally["statuses"]["crippled"] = false
-				ally["statuses"]["stunned"] = false
-				ally["statuses"]["jammed"] = false
-				IntelManager.remove_tracked_for_unit(state, ally)
-		"CRD-05": # Precision Air Scan
-			for cell in BoardGeo.get_area_3x3(target):
-				IntelManager.add_ping(state, player, cell, 1, false, 1, events)
-		"CRD-06": # EMP Pulse (APS interceptable)
-			var cells := BoardGeo.get_area_3x3(target)
-			var turret := CombatPipeline.check_aps_intercept(state, player, "", cells, target, true, events)
-			if turret.is_empty():
-				# Destroy mines without detonating & destroy decoys
-				var keep_mines: Array = []
-				for m in state["mines"]:
-					if not cells.has(m["pos"]):
-						keep_mines.append(m)
-				state["mines"] = keep_mines
-				for cell in cells:
-					IntelManager.destroy_decoys_at(state, enemy, cell, events)
-					IntelManager.destroy_decoys_at(state, player, cell, events)
-				var tracker := CombatPipeline.new_cue_tracker()
-				CombatPipeline.resolve_aoe_events(state, cells, 0, player, "", "emp_card", false, false, false, true, false, tracker, events, Callable(self, "draw_cards"))
-		"CRD-07": # HE Cluster Airstrike (delayed to caster's next Supply)
-			state["pending_airstrikes"].append({
-				"id": "AIR_%d" % int(state["next_uid"]),
+		"CRD-06": # Laser Containment Wall (6 BW | ROW_OR_COL): 5-cell energy wall blocking moves & rays for 2 rounds!
+			var axis := str(cmd.get("axis", "row"))
+			var wall_cells: Array[Vector2i] = []
+			for wc in BoardGeo.get_wall_line_5(target, axis):
+				if not BoardGeo.is_wall(wc):
+					wall_cells.append(wc)
+			state["temp_walls"].append({
+				"id": "TW_%d" % int(state["next_uid"]),
 				"owner": player,
-				"top_left": target,
-				"trigger_round": int(state["round"]) + 1
+				"cells": wall_cells,
+				"turns_left": 2
 			})
 			state["next_uid"] = int(state["next_uid"]) + 1
-			state["pending_airstrike_alert"][enemy] = true
-			events.append({ "type": "AIRSTRIKE_ALERT", "observer": -1, "audio_cue": Contracts.AudioCue.AIRSTRIKE_ALERT })
-		"CRD-08": # Tactical Forced March (up to 2 allies, extra d_inf=1 silent move)
-			var a1 := _pick_ally_at(target, player)
-			if not a1.is_empty():
-				a1["extra_moves"] = int(a1.get("extra_moves", 0)) + 1
-				a1["extra_move_max_dist"] = 1
-			if cmd.has("target2"):
-				var t2 := Contracts.arr_to_vec(cmd["target2"])
-				if BoardGeo.in_bounds(t2) and t2 != target:
-					var a2 := _pick_ally_at(t2, player)
-					if not a2.is_empty():
-						a2["extra_moves"] = int(a2.get("extra_moves", 0)) + 1
-						a2["extra_move_max_dist"] = 1
-		"CRD-09": # Fragment Armor
-			var ally := _pick_ally_at(target, player)
-			if not ally.is_empty():
-				ally["shield"] = maxi(int(ally["shield"]), 2)
-				ally["shield_turns"] = maxi(int(ally["shield_turns"]), 2)
-		"CRD-10": # BW Overclock
-			p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 3)
-			p["overclock_pending"] = true
+		"CRD-07": # Theater Cataclysm 4x4 (9 BW | AREA_4X4): Immediate 2 dmg + burn + ping (APS reduces to 1 dmg)!
+			var cells := BoardGeo.get_area_4x4(target)
+			var turret := CombatPipeline.check_aps_intercept(state, player, "", cells, target, true, events)
+			var dmg := 1 if not turret.is_empty() else 2
+			var tracker := CombatPipeline.new_cue_tracker()
+			CombatPipeline.resolve_aoe_events(state, cells, dmg, player, "", "airstrike", false, true, false, false, true, tracker, events, Callable(self, "draw_cards"))
+			events.append({
+				"type": "BLIND_FIRE_AUDIO",
+				"observer": player,
+				"attacker": player,
+				"pos": Contracts.vec_to_arr(target),
+				"audio_cue": int(tracker["cue"]),
+				"layered_shield_tail": bool(tracker["layered_shield_tail"])
+			})
+		"CRD-08": # Quadrant Phase Inversion (8 BW | QUADRANT_SWAP): Swap all units & mines between 2 quadrants!
+			var q1 := BoardGeo.get_quadrant_idx(target)
+			var q2 := BoardGeo.get_quadrant_idx(Contracts.arr_to_vec(cmd.get("target2", Vector2i(7 - target.x, 7 - target.y))))
+			if q1 == q2:
+				q2 = (q1 + 3) % 4
+			var o1 := BoardGeo.get_quadrant_origin(q1)
+			var o2 := BoardGeo.get_quadrant_origin(q2)
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u.get("hp", 0)) <= 0:
+					continue
+				var up: Vector2i = u["pos"]
+				var uq := BoardGeo.get_quadrant_idx(up)
+				if uq == q1 or uq == q2:
+					var src_o := o1 if uq == q1 else o2
+					var dst_o := o2 if uq == q1 else o1
+					var np := dst_o + (up - src_o)
+					if BoardGeo.is_wall(np):
+						for cand in BoardGeo.get_area_3x3(np):
+							if not BoardGeo.is_wall(cand):
+								np = cand
+								break
+					u["pos"] = np
+					events.append({ "type": "UNIT_MOVED", "observer": -1, "owner": int(u["owner"]), "unit_id": str(u["id"]), "from": Contracts.vec_to_arr(up), "to": Contracts.vec_to_arr(np), "collided": false })
+			for m in state["mines"]:
+				var mp: Vector2i = m["pos"]
+				var mq := BoardGeo.get_quadrant_idx(mp)
+				if mq == q1 or mq == q2:
+					var src_m := o1 if mq == q1 else o2
+					var dst_m := o2 if mq == q1 else o1
+					m["pos"] = dst_m + (mp - src_m)
+		"CRD-09": # Orbital Precision Kinetic Rod (8 BW | CELL): Global 3 true dmg piercing attach & shields + stun!
+			var tracker_r := CombatPipeline.new_cue_tracker()
+			var victim_r := CombatPipeline.resolve_single_target_unit(state, target, enemy, true)
+			if not victim_r.is_empty():
+				CombatPipeline.apply_hit_to_unit(state, victim_r, 3, player, "", "card", true, false, true, false, tracker_r, events, Callable(self, "draw_cards"))
+				if int(victim_r.get("hp", 0)) > 0:
+					IntelManager.add_ping(state, player, target, 1, true, 1, events)
+			else:
+				CombatPipeline.record_cue(tracker_r, Contracts.AudioCue.EMPTY_WHIFF)
+			events.append({
+				"type": "BLIND_FIRE_AUDIO",
+				"observer": player,
+				"attacker": player,
+				"pos": Contracts.vec_to_arr(target),
+				"audio_cue": int(tracker_r["cue"]),
+				"layered_shield_tail": bool(tracker_r["layered_shield_tail"])
+			})
+		"CRD-10": # Theater Nanite Overhaul (9 BW | GLOBAL): All allies +3 HP, +1 shield, purge all debuffs!
+			for uid in state["units"].keys():
+				var u: Dictionary = state["units"][uid]
+				if int(u["owner"]) == player and int(u.get("hp", 0)) > 0:
+					u["hp"] = mini(int(u["max_hp"]), int(u["hp"]) + 3)
+					u["shield"] = maxi(int(u["shield"]), 1)
+					u["shield_turns"] = maxi(int(u["shield_turns"]), 2)
+					u["statuses"]["burn"] = 0
+					u["statuses"]["crippled"] = false
+					u["statuses"]["stunned"] = false
+					u["statuses"]["jammed"] = false
+					IntelManager.remove_tracked_for_unit(state, u)
 
 func resolve_end_of_turn(events: Array) -> void:
 	if int(state["phase"]) == Contracts.Phase.GAME_OVER:
@@ -1371,6 +1547,7 @@ func resolve_end_of_turn(events: Array) -> void:
 			u["acted"] = false
 			u["extra_moves"] = 0
 			u["extra_move_max_dist"] = 0
+			u["free_move_turns"] = 0
 	p["global_silence"] = 0
 	p["card_played_this_turn"] = false
 
@@ -1385,7 +1562,6 @@ func resolve_end_of_turn(events: Array) -> void:
 					has_valid_capturer = true
 					break
 		if has_valid_capturer:
-			# Forced Ping of all units on relay ignoring Cloak
 			IntelManager.add_ping(state, enemy, rpos, units_on_relay.size(), true, 1, events)
 			p["pending_relay_bw"] = int(p.get("pending_relay_bw", 0)) + 1
 			var new_streak := int(p["relay_streaks"].get(rkey, 0)) + 1
@@ -1410,6 +1586,7 @@ func resolve_end_of_turn(events: Array) -> void:
 
 	# STEP B.2: Shrink Zone true damage & forced Ping
 	var round_num := int(state["round"])
+	var shrink_dmg := BoardGeo.get_shrink_damage(round_num)
 	var shrink_targets: Array[Dictionary] = []
 	for uid in state["units"].keys():
 		var u: Dictionary = state["units"][uid]
@@ -1417,7 +1594,7 @@ func resolve_end_of_turn(events: Array) -> void:
 			shrink_targets.append(u)
 	var tracker := CombatPipeline.new_cue_tracker()
 	for su in shrink_targets:
-		CombatPipeline.apply_hit_to_unit(state, su, 1, enemy, "", "shrink", true, false, false, false, tracker, events, Callable(self, "draw_cards"))
+		CombatPipeline.apply_hit_to_unit(state, su, shrink_dmg, enemy, "", "shrink", true, false, false, false, tracker, events, Callable(self, "draw_cards"))
 		if int(su.get("hp", 0)) > 0:
 			IntelManager.add_ping(state, enemy, su["pos"], 1, true, 1, events)
 
@@ -1429,12 +1606,9 @@ func resolve_end_of_turn(events: Array) -> void:
 			var box := IntelManager.add_noise(state, enemy, cmd_u["pos"], 2, 1)
 			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 2 })
 
-	# STEP C: Check victory / Round 18 tiebreak
+	# STEP C: Fight-to-the-finish victory check (Commander elimination only, no forced round cap)
 	CombatPipeline.check_commander_win(state, events)
 	if int(state["phase"]) == Contracts.Phase.GAME_OVER:
-		return
-	if cur == 1 and int(state["round"]) >= Contracts.MAX_ROUNDS:
-		CombatPipeline.resolve_r18_tiebreak(state, events)
 		return
 
 	# Advance to next player's Supply phase
@@ -1459,14 +1633,14 @@ func _run_supply_phase(player: int, events: Array) -> void:
 	var enemy := 1 - player
 	var round_num := int(state["round"])
 
-	# BW recovery (+4 base from Round 2+) + relay bonus (blocked if Global Silence suppressed)
+	# BW recovery (+5 base from Round 2+) + relay bonus
 	if round_num >= 2:
 		var relay_bw := int(p.get("pending_relay_bw", 0))
 		p["pending_relay_bw"] = 0
 		if bool(p.get("suppress_next_supply_relay_bw", false)):
 			p["suppress_next_supply_relay_bw"] = false
 			relay_bw = 0
-		p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 4 + relay_bw)
+		p["bw"] = mini(Contracts.MAX_BW, int(p["bw"]) + 5 + relay_bw)
 		draw_cards(player, 1, events)
 
 	# Resolve pending airstrikes owned by player
@@ -1484,7 +1658,7 @@ func _run_supply_phase(player: int, events: Array) -> void:
 			keep_strikes.append(strike)
 	state["pending_airstrikes"] = keep_strikes
 
-	# Tick zones owned by player
+	# Tick zones, rifts, temp_walls owned by player
 	var keep_zones: Array = []
 	for z in state["zones"]:
 		if int(z["owner"]) == player:
@@ -1495,7 +1669,27 @@ func _run_supply_phase(player: int, events: Array) -> void:
 			keep_zones.append(z)
 	state["zones"] = keep_zones
 
-	# Tick unit cooldowns, shields, reflect, APS, cloak, and Burn
+	var keep_rifts: Array = []
+	for rf in state.get("rifts", []):
+		if int(rf["owner"]) == player:
+			rf["turns_left"] = int(rf["turns_left"]) - 1
+			if int(rf["turns_left"]) > 0:
+				keep_rifts.append(rf)
+		else:
+			keep_rifts.append(rf)
+	state["rifts"] = keep_rifts
+
+	var keep_tw: Array = []
+	for tw in state.get("temp_walls", []):
+		if int(tw["owner"]) == player:
+			tw["turns_left"] = int(tw["turns_left"]) - 1
+			if int(tw["turns_left"]) > 0:
+				keep_tw.append(tw)
+		else:
+			keep_tw.append(tw)
+	state["temp_walls"] = keep_tw
+
+	# Tick unit cooldowns, shields, chrono shield, reflect, APS, cloak, Burn, and record Chronos history
 	var burning_units: Array[Dictionary] = []
 	for uid in state["units"].keys():
 		var u: Dictionary = state["units"][uid]
@@ -1507,6 +1701,8 @@ func _run_supply_phase(player: int, events: Array) -> void:
 			u["shield_turns"] = int(u["shield_turns"]) - 1
 			if int(u["shield_turns"]) <= 0:
 				u["shield"] = 0
+		if int(u.get("chrono_shield_turns", 0)) > 0:
+			u["chrono_shield_turns"] = int(u["chrono_shield_turns"]) - 1
 		if int(u["reflect_turns"]) > 0:
 			u["reflect_turns"] = int(u["reflect_turns"]) - 1
 			if int(u["reflect_turns"]) <= 0:
@@ -1517,6 +1713,11 @@ func _run_supply_phase(player: int, events: Array) -> void:
 				u["aps_vigilant"] = false
 		if int(u["statuses"].get("cloak_turns", 0)) > 0:
 			u["statuses"]["cloak_turns"] = int(u["statuses"]["cloak_turns"]) - 1
+		var hist: Array = u.get("history", [])
+		hist.append({ "round": round_num, "pos": u["pos"], "hp": int(u["hp"]) })
+		if hist.size() > 5:
+			hist.pop_front()
+		u["history"] = hist
 		if int(u["statuses"].get("burn", 0)) > 0:
 			burning_units.append(u)
 
@@ -1535,12 +1736,15 @@ func _run_supply_phase(player: int, events: Array) -> void:
 			if not bool(u["statuses"].get("stunned", false)) and not IntelManager.is_passive_disabled(state, u):
 				_trigger_sapper_radar(u, events)
 
-	# Round 13+: Commander forced R=1 satellite noise
+	# Round 13+: Commander forced R=1 satellite noise; Round 18+: direct Ping lock
 	if round_num >= 13:
 		var cmd_u := CombatPipeline.find_commander(state, player)
 		if not cmd_u.is_empty():
-			var box := IntelManager.add_noise(state, enemy, cmd_u["pos"], 1, 1)
-			events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
+			if round_num >= 18:
+				IntelManager.add_ping(state, enemy, cmd_u["pos"], 1, true, 1, events)
+			else:
+				var box := IntelManager.add_noise(state, enemy, cmd_u["pos"], 1, 1)
+				events.append({ "type": "NOISE_EVENT", "observer": enemy, "center": box["center"].duplicate(), "radius": 1 })
 
 func _pick_ally_at(pos: Vector2i, owner: int) -> Dictionary:
 	var allies := IntelManager.get_units_at(state, pos, owner)

@@ -141,7 +141,7 @@ static func apply_hit_to_unit(
 		return result
 	var target_owner := int(target.get("owner", 0))
 	var dmg := base_damage
-	var is_unit_attack := (source_kind == "basic" or source_kind == "skill")
+	var is_unit_attack := (source_kind == "basic" or source_kind == "skill" or source_kind == "he_mortar")
 	var units: Dictionary = state.get("units", {})
 	var attacker_unit: Dictionary = units.get(attacker_unit_id, {})
 
@@ -163,6 +163,36 @@ static func apply_hit_to_unit(
 		target["statuses"]["stunned"] = true
 	if apply_jam:
 		target["statuses"]["jammed"] = true
+
+	# Stage 3.5: Chrono-Anchor Shield (DEF-05) negates incoming enemy hit & rewinds ally to prev_pos with cloak
+	if attacker_owner != target_owner and dmg > 0 and int(target.get("chrono_shield_turns", 0)) > 0:
+		target["chrono_shield_turns"] = 0
+		var old_pos: Vector2i = target.get("pos", Vector2i(0, 0))
+		var prev_pos: Vector2i = target.get("prev_pos", old_pos)
+		if prev_pos != old_pos and BoardGeo.in_bounds(prev_pos) and not BoardGeo.is_wall(prev_pos):
+			if IntelManager.get_units_at(state, prev_pos, target_owner).is_empty():
+				var host_id := str(target.get("attached_to", ""))
+				if host_id != "" and units.has(host_id):
+					units[host_id]["attached_unit"] = ""
+				target["attached_to"] = ""
+				var att_id := str(target.get("attached_unit", ""))
+				if att_id != "" and units.has(att_id):
+					units[att_id]["attached_to"] = ""
+				target["attached_unit"] = ""
+				target["pos"] = prev_pos
+		target["statuses"]["cloak_turns"] = maxi(int(target["statuses"].get("cloak_turns", 0)), 1)
+		record_cue(cue_tracker, Contracts.AudioCue.SHIELD_SHATTER, true, false)
+		result["shield_broke"] = true
+		events.append({
+			"type": "UNIT_MOVED",
+			"observer": -1,
+			"owner": target_owner,
+			"unit_id": str(target["id"]),
+			"from": Contracts.vec_to_arr(old_pos),
+			"to": Contracts.vec_to_arr(target["pos"]),
+			"collided": false
+		})
+		return result
 
 	# Stage 4: Shield absorb (non-true dmg) + Reflect Shield
 	var shield_before := int(target.get("shield", 0))

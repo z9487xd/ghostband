@@ -14,6 +14,7 @@ var _settings: SettingsUI
 var _hover_card: UnitHoverCard
 var _help_drawer: HelpDrawerUI
 var _cutin_overlay: Node
+var _transition: ScreenTransition2D
 var _session: Node
 var _battle_2d: Node
 var _last_snapshot: Dictionary = {}
@@ -43,9 +44,11 @@ func _ready() -> void:
 	_init_session()
 	_init_battle_2d()
 	_init_cutin_overlay()
+	_transition = ScreenTransition2D.new()
+	add_child(_transition)
 	if _battle_2d != null and _cutin_overlay != null and _battle_2d.has_method("set_cutin_overlay"):
 		_battle_2d.call("set_cutin_overlay", _cutin_overlay)
-	_show_only(_main_menu)
+	_show_only_immediate(_main_menu)
 
 func _load_databases() -> void:
 	if FileAccess.file_exists("res://data/units.json"):
@@ -194,10 +197,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_cancel_targeting()
 
-func _show_only(target: Control) -> void:
+func _show_only_immediate(target: Control) -> void:
 	for c in [_main_menu, _lobby, _draft, _hud, _replay, _puzzle, _settings]:
 		if c != null:
 			c.visible = (c == target)
+
+func _show_only(target: Control) -> void:
+	if _transition != null and target != null and not target.visible:
+		_transition.play_transition(func() -> void: _show_only_immediate(target))
+	else:
+		_show_only_immediate(target)
 
 func _open_settings(from_screen: Control) -> void:
 	_return_screen_from_settings = from_screen
@@ -531,6 +540,16 @@ func _is_my_turn() -> bool:
 	var obs := int(_last_snapshot.get("observer", 0))
 	return phase == Contracts.Phase.ACTION and active == obs
 
+func _is_blocked_wall_snap(cell: Vector2i) -> bool:
+	if BoardGeo.is_wall(cell):
+		return true
+	for tw in _last_snapshot.get("temp_walls", []):
+		if tw is Dictionary:
+			for c_arr in tw.get("cells", []):
+				if Contracts.arr_to_vec(c_arr) == cell:
+					return true
+	return false
+
 func _enter_move_mode(u: Dictionary) -> void:
 	if u.is_empty():
 		return
@@ -539,13 +558,16 @@ func _enter_move_mode(u: Dictionary) -> void:
 	var pos := Contracts.arr_to_vec(u.get("pos", [-1, -1]))
 	var pattern_str := str(udef.get("move_pattern", "ORTH_1"))
 	var pattern_enum: int = BoardGeo.parse_move_pattern(pattern_str)
-	var max_d := 1 if (bool(u.get("moved", false)) and int(u.get("extra_moves", 0)) > 0) else -1
+	var free_move := int(u.get("free_move_turns", 0)) > 0
+	var max_d := -1
+	if bool(u.get("moved", false)) and int(u.get("extra_moves", 0)) > 0 and not free_move:
+		max_d = 1
 	var cands := BoardGeo.get_move_candidates(pos, pattern_enum, max_d)
 	var has_attach := bool(udef.get("has_attach", false))
 	var st: Dictionary = u.get("statuses", {})
 	var jammed := bool(st.get("jammed", false))
 	var crippled := bool(st.get("crippled", false))
-	var move_cost := int(udef.get("move_bw", 1)) + (1 if crippled else 0)
+	var move_cost := 0 if free_move else (int(udef.get("move_bw", 1)) + (1 if crippled else 0))
 	if bool(st.get("stunned", false)) or int(_last_snapshot.get("bw", 0)) < move_cost:
 		_target_mode = "IDLE"
 		_valid_target_cells.clear()
@@ -562,11 +584,11 @@ func _enter_move_mode(u: Dictionary) -> void:
 
 	var valid: Array = []
 	for c in cands:
-		if BoardGeo.is_wall(c):
+		if _is_blocked_wall_snap(c):
 			continue
 		var ray_blocked := false
 		for step_c in BoardGeo.get_ray_steps(pos, c):
-			if BoardGeo.is_wall(step_c):
+			if _is_blocked_wall_snap(step_c):
 				ray_blocked = true
 				break
 		if ray_blocked:
@@ -628,7 +650,7 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 	var pos := Contracts.arr_to_vec(u.get("pos", [-1, -1]))
 
 	# Instant self-cast skills (no target click needed!)
-	if skill_id in ["reflect_shield", "wideband_jammer", "aps_vigilance", "df_dual_band", "shock_ram"]:
+	if skill_id in ["reflect_shield", "wideband_jammer", "aps_vigilance", "df_dual_band", "shock_ram", "rappel_relay", "em_siphon", "med_sweep_wave"]:
 		_submit_and_refresh({"type": "USE_SKILL", "player": 0, "unit_id": unit_id, "skill_id": skill_id})
 		return
 
@@ -637,7 +659,7 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 		var dirs: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 		for d in dirs:
 			var cur: Vector2i = pos + d
-			while BoardGeo.in_bounds(cur) and not BoardGeo.is_wall(cur):
+			while BoardGeo.in_bounds(cur) and not _is_blocked_wall_snap(cur):
 				valid.append(cur)
 				cur += d
 	elif skill_id == "cmd_cloak":
@@ -654,11 +676,17 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 				var op := Contracts.arr_to_vec(ou_v.get("pos", [-1, -1]))
 				if BoardGeo.d1(pos, op) <= 1:
 					valid.append(op)
-	elif skill_id == "drone_repair" or skill_id == "rappel_relay":
+	elif skill_id == "drone_repair":
 		for ou_v in _last_snapshot.get("own_units", []):
 			if ou_v is Dictionary:
 				var op := Contracts.arr_to_vec(ou_v.get("pos", [-1, -1]))
 				if BoardGeo.d_inf(pos, op) <= 2:
+					valid.append(op)
+	elif skill_id == "chrono_anchor":
+		for ou_v in _last_snapshot.get("own_units", []):
+			if ou_v is Dictionary:
+				var op := Contracts.arr_to_vec(ou_v.get("pos", [-1, -1]))
+				if BoardGeo.d_inf(pos, op) <= 3:
 					valid.append(op)
 	elif skill_id == "he_mortar":
 		for r in range(8):
@@ -683,13 +711,20 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 			own_mines[Contracts.arr_to_vec(m_v)] = true
 		for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
 			var t: Vector2i = pos + d
-			if BoardGeo.in_bounds(t) and not BoardGeo.is_wall(t) and not own_occ.has(t) and not own_mines.has(t):
+			if BoardGeo.in_bounds(t) and not _is_blocked_wall_snap(t) and not own_occ.has(t) and not own_mines.has(t):
 				valid.append(t)
 	elif skill_id == "em_tag":
 		for r in range(8):
 			for c in range(8):
 				var t := Vector2i(r, c)
-				if not BoardGeo.is_wall(t) and BoardGeo.d_inf(pos, t) <= 3:
+				if not _is_blocked_wall_snap(t) and BoardGeo.d_inf(pos, t) <= 3:
+					valid.append(t)
+	elif skill_id == "remote_jam_lock":
+		for r in range(8):
+			for c in range(8):
+				var t := Vector2i(r, c)
+				var rd := BoardGeo.d_inf(pos, t)
+				if rd >= 1 and rd <= 5 and not _is_blocked_wall_snap(t):
 					valid.append(t)
 	elif skill_id == "sar_strip_scan":
 		for i in range(8):
@@ -706,7 +741,7 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 			for c in range(8):
 				var t := Vector2i(r, c)
 				var bd := BoardGeo.d_inf(pos, t)
-				if bd >= 1 and bd <= 3 and not BoardGeo.is_wall(t) and not own_occ_sb.has(t):
+				if bd >= 1 and bd <= 3 and not _is_blocked_wall_snap(t) and not own_occ_sb.has(t):
 					valid.append(t)
 	elif skill_id == "tac_extraction":
 		var own_occ_te: Dictionary = {}
@@ -716,7 +751,7 @@ func _on_skill_requested(unit_id: String, req_skill_id: String = "") -> void:
 		for r in range(8):
 			for c in range(8):
 				var t := Vector2i(r, c)
-				if not BoardGeo.is_wall(t) and not own_occ_te.has(t):
+				if not _is_blocked_wall_snap(t) and not own_occ_te.has(t):
 					valid.append(t)
 	elif skill_id == "high_alt_sweep":
 		for r in range(8):
@@ -756,11 +791,19 @@ func _on_card_selected(card_id: String) -> void:
 		for r in range(7):
 			for c in range(7):
 				valid.append(Vector2i(r, c))
+	elif tmode == "AREA_4X4":
+		for r in range(5):
+			for c in range(5):
+				valid.append(Vector2i(r, c))
+	elif tmode == "QUADRANT_SWAP" or tmode == "ROW_OR_COL":
+		for r in range(8):
+			for c in range(8):
+				valid.append(Vector2i(r, c))
 	else:
 		for r in range(8):
 			for c in range(8):
 				var t := Vector2i(r, c)
-				if not BoardGeo.is_wall(t) or tmode.begins_with("AREA"):
+				if not _is_blocked_wall_snap(t) or tmode.begins_with("AREA"):
 					valid.append(t)
 
 	_target_mode = "CARD"
@@ -814,10 +857,22 @@ func _compute_preview_cells(cell: Vector2i) -> Array:
 				var t := cell + Vector2i(dr, dc)
 				if BoardGeo.in_bounds(t):
 					out.append(t)
+	elif tmode == "AREA_4X4":
+		for t in BoardGeo.get_area_4x4(cell):
+			out.append(t)
+	elif tmode == "ROW_OR_COL" and _target_mode == "CARD":
+		for t in BoardGeo.get_wall_line_5(cell, "row"):
+			out.append(t)
+	elif tmode == "QUADRANT_SWAP":
+		var q := BoardGeo.get_quadrant_idx(cell)
+		var qo := BoardGeo.get_quadrant_origin(q)
+		for dr in range(4):
+			for dc in range(4):
+				out.append(qo + Vector2i(dr, dc))
 	elif tmode == "LINE_DIR" and origin.x >= 0:
 		var d := Vector2i(signi(cell.x - origin.x), signi(cell.y - origin.y))
 		var cur := origin + d
-		while BoardGeo.in_bounds(cur) and not BoardGeo.is_wall(cur):
+		while BoardGeo.in_bounds(cur) and not _is_blocked_wall_snap(cur):
 			out.append(cur)
 			cur += d
 	else:
@@ -853,22 +908,6 @@ func _on_cell_clicked(cell: Vector2i, button_index: int) -> void:
 	if _target_mode == "SKILL" and cell in _valid_target_cells and not _selected_unit.is_empty():
 		var uid := str(_selected_unit.get("id", ""))
 		var origin := Contracts.arr_to_vec(_selected_unit.get("pos", [-1, -1]))
-		if _active_skill_id == "rappel_relay":
-			# Step 1: picked ally -> Step 2: highlight destination around ally
-			_skill_first_target = cell
-			var dests: Array = []
-			for dr in range(-1, 2):
-				for dc in range(-1, 2):
-					if dr == 0 and dc == 0:
-						continue
-					var dcell := cell + Vector2i(dr, dc)
-					if BoardGeo.in_bounds(dcell) and not BoardGeo.is_wall(dcell):
-						dests.append(dcell)
-			_target_mode = "SKILL_STEP2"
-			_valid_target_cells = dests
-			if _battle_2d != null and _battle_2d.has_method("set_highlights"):
-				_battle_2d.call("set_highlights", dests, [], "move")
-			return
 		var cmd: Dictionary = {"type": "USE_SKILL", "player": 0, "unit_id": uid, "skill_id": _active_skill_id, "target": [cell.x, cell.y]}
 		if _active_skill_id == "ap_sniper":
 			cmd["dir"] = [signi(cell.x - origin.x), signi(cell.y - origin.y)]
@@ -877,36 +916,31 @@ func _on_cell_clicked(cell: Vector2i, button_index: int) -> void:
 		_submit_and_refresh(cmd)
 		return
 
-	if _target_mode == "SKILL_STEP2" and cell in _valid_target_cells and not _selected_unit.is_empty():
-		var uid := str(_selected_unit.get("id", ""))
-		var cmd := {
-			"type": "USE_SKILL",
-			"player": 0,
-			"unit_id": uid,
-			"skill_id": _active_skill_id,
-			"target": [_skill_first_target.x, _skill_first_target.y],
-			"target2": [cell.x, cell.y]
-		}
-		_submit_and_refresh(cmd)
-		return
-
 	if _target_mode == "CARD" and cell in _valid_target_cells and _active_card_id != "":
 		var cdef: Dictionary = _cards_db.get(_active_card_id, {})
 		var tmode := str(cdef.get("target_mode", ""))
-		if tmode == "MULTI_ALLY_2":
+		if tmode == "MULTI_ALLY_2" or tmode == "MULTI_CELL_2" or tmode == "QUADRANT_SWAP":
+			if _multi_targets.size() == 1:
+				var prev := Contracts.arr_to_vec(_multi_targets[0])
+				if tmode == "MULTI_CELL_2" and prev == cell:
+					return
+				if tmode == "QUADRANT_SWAP" and BoardGeo.get_quadrant_idx(prev) == BoardGeo.get_quadrant_idx(cell):
+					return
 			_multi_targets.append([cell.x, cell.y])
-			var own_count := (_last_snapshot.get("own_units", []) as Array).size()
-			if _multi_targets.size() >= 2 or own_count <= 1:
+			if _multi_targets.size() >= 2:
 				var cmd := {
 					"type": "PLAY_CARD",
 					"player": 0,
 					"card_id": _active_card_id,
 					"target": _multi_targets[0],
-					"target2": _multi_targets[1] if _multi_targets.size() >= 2 else _multi_targets[0]
+					"target2": _multi_targets[1]
 				}
 				_submit_and_refresh(cmd)
 			return
-		_submit_and_refresh({"type": "PLAY_CARD", "player": 0, "card_id": _active_card_id, "target": [cell.x, cell.y]})
+		var card_cmd := {"type": "PLAY_CARD", "player": 0, "card_id": _active_card_id, "target": [cell.x, cell.y]}
+		if tmode == "ROW_OR_COL":
+			card_cmd["axis"] = "row"
+		_submit_and_refresh(card_cmd)
 		return
 
 	# Otherwise, select or cycle stacked friendly units on the clicked cell!
@@ -971,6 +1005,9 @@ func _on_events_dispatched(events: Array, audio_cues: Array) -> void:
 			elif etype == "AIRSTRIKE_ALERT":
 				if _hud.has_method("push_colored_log"):
 					_hud.call("push_colored_log", "%s %s" % [_tr("hud.airstrike_banner_title"), _tr("hud.airstrike_banner_desc")], Theme2XKO.COL_CRIMSON)
+			elif etype == "TURN_CHANGED":
+				if _transition != null and _hud.visible:
+					_transition.show_turn_banner(int(ev.get("active_player", 0)), int(ev.get("round", 1)), obs)
 		if _hud.has_method("push_audio_cue"):
 			for cue in audio_cues:
 				if cue is Dictionary:

@@ -21,8 +21,16 @@ func _ready() -> void:
 	_build_ui()
 
 func _build_ui() -> void:
+	if ResourceLoader.exists("res://assets/ui/bg_battle_warroom.png"):
+		var art := TextureRect.new()
+		art.texture = load("res://assets/ui/bg_battle_warroom.png") as Texture2D
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.modulate = Color(1.0, 1.0, 1.0, 0.35)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(art)
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.07, 0.10, 0.90)
+	bg.color = Color(0.030, 0.045, 0.070, 0.84)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 

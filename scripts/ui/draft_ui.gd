@@ -9,10 +9,10 @@ signal cancel_requested()
 const UNIT_ORDER: Array[String] = [
 	"CMD-01",
 	"REG-01", "REG-02", "REG-03", "REG-04", "REG-05",
-	"AST-01", "AST-02", "AST-03", "AST-04",
-	"DEF-01", "DEF-02", "DEF-03", "DEF-04",
-	"SUP-01", "SUP-02", "SUP-03", "SUP-04",
-	"RCN-01", "RCN-02", "RCN-03", "RCN-04"
+	"AST-01", "AST-02", "AST-03", "AST-04", "AST-05",
+	"DEF-01", "DEF-02", "DEF-03", "DEF-04", "DEF-05",
+	"SUP-01", "SUP-02", "SUP-03", "SUP-04", "SUP-05",
+	"RCN-01", "RCN-02", "RCN-03", "RCN-04", "RCN-05"
 ]
 
 var _units_db: Dictionary = {}
@@ -245,9 +245,17 @@ func _load_data() -> void:
 
 func _build_ui() -> void:
 	_bg = ColorRect.new()
-	_bg.color = Color(0.055, 0.075, 0.11, 0.94)
+	_bg.color = Color(0.028, 0.042, 0.068, 1.0)
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_bg)
+	if ResourceLoader.exists("res://assets/ui/bg_battle_warroom.png"):
+		var art := TextureRect.new()
+		art.texture = load("res://assets/ui/bg_battle_warroom.png") as Texture2D
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.modulate = Color(0.65, 0.72, 0.82, 0.55)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bg.add_child(art)
 
 	_draft_center = CenterContainer.new()
 	_draft_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

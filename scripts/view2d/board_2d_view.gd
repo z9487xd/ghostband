@@ -46,19 +46,23 @@ const SKILL_TO_CUTIN := {
 	"ap_sniper": "cutin_ast_02",
 	"flashbang_breach": "cutin_ast_03",
 	"shadow_blink": "cutin_ast_04",
+	"em_siphon": "cutin_ast_05",
 	"reflect_shield": "cutin_def_01",
 	"wideband_jammer": "cutin_def_02",
 	"aps_vigilance": "cutin_def_03",
 	"shock_ram": "cutin_def_04",
+	"chrono_anchor": "cutin_def_05",
 	"claymore_mine": "cutin_sup_01",
 	"drone_repair": "cutin_sup_02",
 	"rappel_relay": "cutin_sup_03",
 	"tac_extraction": "cutin_sup_04",
+	"med_sweep_wave": "cutin_sup_05",
 	"medic_heal": "cutin_reg_02",
 	"df_dual_band": "cutin_rcn_01",
 	"sar_strip_scan": "cutin_rcn_02",
 	"em_tag": "cutin_rcn_03",
-	"high_alt_sweep": "cutin_rcn_04"
+	"high_alt_sweep": "cutin_rcn_04",
+	"remote_jam_lock": "cutin_rcn_05"
 }
 
 const CARD_TO_CUTIN := {
@@ -117,6 +121,14 @@ func _load_font() -> void:
 		_cjk_font = load("res://assets/fonts/msjh.ttc") as Font
 
 
+var _ambient_sweep: Node2D = null
+
+
+func _process(delta: float) -> void:
+	if _ambient_sweep != null:
+		_ambient_sweep.rotation = fmod(_ambient_sweep.rotation + delta * 0.28, TAU)
+
+
 func _build_backdrop() -> void:
 	if backdrop_root == null:
 		return
@@ -125,20 +137,41 @@ func _build_backdrop() -> void:
 	backdrop_root.z_index = 0
 
 	var bg := Polygon2D.new()
-	bg.color = View2DContracts.COL_BG
+	bg.color = Color("#070B11")
 	bg.polygon = PackedVector2Array([
 		Vector2(-2400, -1600),
 		Vector2(2400, -1600),
 		Vector2(2400, 1600),
 		Vector2(-2400, 1600)
 	])
-	if ResourceLoader.exists("res://shaders/comic_halftone_bg.gdshader"):
-		var sh := load("res://shaders/comic_halftone_bg.gdshader") as Shader
-		if sh != null:
-			var smat := ShaderMaterial.new()
-			smat.shader = sh
-			bg.material = smat
 	backdrop_root.add_child(bg)
+
+	# Hand-crafted 1920x1080 PyCairo Cold War Subterranean Command Bunker Table
+	if ResourceLoader.exists("res://assets/ui/bg_battle_warroom.png"):
+		var table_sp := Sprite2D.new()
+		table_sp.texture = load("res://assets/ui/bg_battle_warroom.png") as Texture2D
+		table_sp.centered = true
+		table_sp.position = Vector2.ZERO
+		table_sp.scale = Vector2(1.06, 1.06)
+		backdrop_root.add_child(table_sp)
+
+	# Subtle live rotating ambient radar sweep needle beneath the 8x8 sandtable
+	_ambient_sweep = Node2D.new()
+	_ambient_sweep.position = Vector2.ZERO
+	var sweep_cone := Polygon2D.new()
+	sweep_cone.color = Color(0.18, 0.78, 0.73, 0.055)
+	sweep_cone.polygon = PackedVector2Array([
+		Vector2.ZERO,
+		Vector2(760.0, -210.0),
+		Vector2(800.0, 0.0)
+	])
+	_ambient_sweep.add_child(sweep_cone)
+	var sweep_line := Line2D.new()
+	sweep_line.width = 2.5
+	sweep_line.default_color = Color(0.30, 0.90, 0.92, 0.24)
+	sweep_line.points = PackedVector2Array([Vector2.ZERO, Vector2(800.0, 0.0)])
+	_ambient_sweep.add_child(sweep_line)
+	backdrop_root.add_child(_ambient_sweep)
 
 
 func _build_board_grid() -> void:
@@ -148,20 +181,20 @@ func _build_board_grid() -> void:
 		c.queue_free()
 	board_root.z_index = 1
 
-	# Outer thick comic ink bezel frame.
+	# Outer thick comic ink bezel frame + Cold War beveled metal corners
 	var bezel := 36.0
 	var frame := Polygon2D.new()
 	frame.color = View2DContracts.COL_INK
 	frame.polygon = PackedVector2Array([
-		Vector2(-BOARD_HALF - bezel - 6.0, -BOARD_HALF - bezel - 6.0),
-		Vector2(BOARD_HALF + bezel + 6.0, -BOARD_HALF - bezel - 6.0),
-		Vector2(BOARD_HALF + bezel + 6.0, BOARD_HALF + bezel + 6.0),
-		Vector2(-BOARD_HALF - bezel - 6.0, BOARD_HALF + bezel + 6.0)
+		Vector2(-BOARD_HALF - bezel - 8.0, -BOARD_HALF - bezel - 8.0),
+		Vector2(BOARD_HALF + bezel + 8.0, -BOARD_HALF - bezel - 8.0),
+		Vector2(BOARD_HALF + bezel + 8.0, BOARD_HALF + bezel + 8.0),
+		Vector2(-BOARD_HALF - bezel - 8.0, BOARD_HALF + bezel + 8.0)
 	])
 	board_root.add_child(frame)
 
 	var inner_frame := Polygon2D.new()
-	inner_frame.color = Color("#18212E")
+	inner_frame.color = Color("#141D2A")
 	inner_frame.polygon = PackedVector2Array([
 		Vector2(-BOARD_HALF - bezel, -BOARD_HALF - bezel),
 		Vector2(BOARD_HALF + bezel, -BOARD_HALF - bezel),
@@ -169,6 +202,19 @@ func _build_board_grid() -> void:
 		Vector2(-BOARD_HALF - bezel, BOARD_HALF + bezel)
 	])
 	board_root.add_child(inner_frame)
+
+	# Glowing NATO teal / brass registration corner brackets around the 8x8 sandtable
+	var b_ext := BOARD_HALF + bezel + 2.0
+	for c_dir in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var br := Line2D.new()
+		br.width = 5.0
+		br.default_color = Color("#2EC4B6") if c_dir.y > 0 else Color("#F2B705")
+		br.points = PackedVector2Array([
+			Vector2(c_dir.x * (b_ext - 42.0), c_dir.y * b_ext),
+			Vector2(c_dir.x * b_ext, c_dir.y * b_ext),
+			Vector2(c_dir.x * b_ext, c_dir.y * (b_ext - 42.0))
+		])
+		board_root.add_child(br)
 
 	var tex_dark: Texture2D = null
 	var tex_light: Texture2D = null
@@ -410,7 +456,66 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		elif _intel_layer.has_method("apply_snapshot"):
 			_intel_layer.call("apply_snapshot", snapshot)
 
+	_sync_dynamic_terrain(snapshot)
 	_sync_units(snapshot)
+
+
+func _sync_dynamic_terrain(snapshot: Dictionary) -> void:
+	if props_root == null:
+		return
+	var dyn := props_root.get_node_or_null("DynamicTerrain") as Node2D
+	if dyn != null:
+		for c in dyn.get_children():
+			c.queue_free()
+	else:
+		dyn = Node2D.new()
+		dyn.name = "DynamicTerrain"
+		dyn.z_index = 4
+		props_root.add_child(dyn)
+
+	# Render Dual Air-Bridge Rifts (CRD-05)
+	for rf in snapshot.get("rifts", []):
+		if not (rf is Dictionary):
+			continue
+		var pa := View2DContracts.cell_to_local(Contracts.arr_to_vec(rf.get("a", [-1, -1])))
+		var pb := View2DContracts.cell_to_local(Contracts.arr_to_vec(rf.get("b", [-1, -1])))
+		var link := Line2D.new()
+		link.width = 4.0
+		link.default_color = Color(0.66, 0.33, 0.97, 0.65)
+		link.points = PackedVector2Array([pa, pb])
+		dyn.add_child(link)
+		for p in [pa, pb]:
+			var ring := Line2D.new()
+			ring.width = 5.0
+			ring.closed = true
+			ring.default_color = Color("#4CC9F0") if p == pa else Color("#C084FC")
+			var pts := PackedVector2Array()
+			for i in range(20):
+				var ang := TAU * float(i) / 20.0
+				pts.append(p + Vector2(cos(ang) * 34.0, sin(ang) * 24.0))
+			ring.points = pts
+			dyn.add_child(ring)
+
+	# Render 5-cell Laser Containment Walls (CRD-06)
+	for tw in snapshot.get("temp_walls", []):
+		if not (tw is Dictionary):
+			continue
+		for c_arr in tw.get("cells", []):
+			var cell := Contracts.arr_to_vec(c_arr)
+			var center := View2DContracts.cell_to_local(cell)
+			var bar := Polygon2D.new()
+			bar.color = Color(0.90, 0.22, 0.27, 0.55)
+			bar.polygon = PackedVector2Array([
+				center + Vector2(-42, -42), center + Vector2(42, -42),
+				center + Vector2(42, 42), center + Vector2(-42, 42)
+			])
+			dyn.add_child(bar)
+			var border := Line2D.new()
+			border.width = 4.0
+			border.closed = true
+			border.default_color = Color("#FFF6D6")
+			border.points = bar.polygon
+			dyn.add_child(border)
 
 
 func set_replay_mode(enabled: bool) -> void:
@@ -444,6 +549,28 @@ func play_events(events: Array, audio_cues: Array) -> void:
 			continue
 		var etype := str(ev.get("type", ""))
 		var owner_id := int(ev.get("player", ev.get("owner", 0)))
+
+		# Trigger real sprite-sheet animations on board tokens!
+		if etype == "UNIT_MOVED":
+			var m_uid := str(ev.get("unit_id", ""))
+			if _unit_tokens.has(m_uid):
+				(_unit_tokens[m_uid] as UnitSprite2D).play_move_hop(Contracts.arr_to_vec(ev.get("to", [-1, -1])))
+		elif etype in ["BASIC_ATTACK", "SKILL_CAST"]:
+			var from_c := Contracts.arr_to_vec(ev.get("from", [-1, -1]))
+			var to_c := Contracts.arr_to_vec(ev.get("to", [-1, -1]))
+			for tok_v in _unit_tokens.values():
+				var tok := tok_v as UnitSprite2D
+				if tok != null and tok.grid_pos == from_c and tok.owner_id == owner_id:
+					tok.play_action_anim(to_c)
+					break
+		elif etype in ["DAMAGE", "UNIT_KILLED"]:
+			var v_uid := str(ev.get("unit_id", ev.get("victim_id", "")))
+			if _unit_tokens.has(v_uid):
+				var vtok := _unit_tokens[v_uid] as UnitSprite2D
+				if etype == "UNIT_KILLED":
+					vtok.play_death_collapse()
+				else:
+					vtok.play_hurt_anim()
 
 		if _play_event_firing_sfx(ev):
 			fired_weapon_sfx = true
@@ -487,10 +614,10 @@ func play_events(events: Array, audio_cues: Array) -> void:
 				triggered_cutin = true
 
 		# Directional shake on heavy impacts.
-		if etype in ["MORTAR_FIRE", "AIRSTRIKE_DETONATE", "MINE_DETONATE"] or (etype == "SKILL_CAST" and str(ev.get("skill_id", "")) in ["he_mortar", "flashbang_breach"]):
+		if etype in ["MORTAR_FIRE", "AIRSTRIKE_DETONATE", "MINE_DETONATE"] or (etype == "SKILL_CAST" and str(ev.get("skill_id", "")) in ["he_mortar", "flashbang_breach", "em_siphon", "shock_ram"]):
 			if camera_rig != null:
 				camera_rig.add_trauma(0.55, Vector2(0.0, 1.0))
-		elif etype == "SNIPER_SHOT" or (etype == "SKILL_CAST" and str(ev.get("skill_id", "")) == "ap_sniper"):
+		elif etype == "SNIPER_SHOT" or (etype == "SKILL_CAST" and str(ev.get("skill_id", "")) in ["ap_sniper", "shadow_blink"]):
 			if camera_rig != null:
 				camera_rig.add_trauma(0.35, Vector2(1.0, 0.0))
 
@@ -780,7 +907,20 @@ func _sync_units(snapshot: Dictionary) -> void:
 		var tok := UnitSprite2D.new()
 		tok.name = "Unit_%s" % uid
 		units_root.add_child(tok)
-		tok.setup(uid, def_id, unit_owner, pos, hp, max_hp, shield, offset, false, statuses)
+		tok.setup(
+			uid,
+			def_id,
+			unit_owner,
+			pos,
+			hp,
+			max_hp,
+			shield,
+			offset,
+			false,
+			statuses,
+			int(u.get("free_move_turns", 0)),
+			int(u.get("chrono_shield_turns", 0))
+		)
 		tok.set_selected(uid == _selected_unit_id)
 		_unit_tokens[uid] = tok
 

@@ -6,13 +6,13 @@ extends Node2D
 # multi-stage visual signature -- ZERO generic yellow explosion blobs!
 
 const SUPPORTED_KEYS: Array[String] = [
-	# 22 unit skills
+	# 26 unit skills
 	"CMD-01", "REG-01", "REG-02", "REG-03", "REG-04", "REG-05",
-	"AST-01", "AST-02", "AST-03", "AST-04",
-	"DEF-01", "DEF-02", "DEF-03", "DEF-04",
-	"SUP-01", "SUP-02", "SUP-03", "SUP-04",
-	"RCN-01", "RCN-02", "RCN-03", "RCN-04",
-	# 10 tactical cards
+	"AST-01", "AST-02", "AST-03", "AST-04", "AST-05",
+	"DEF-01", "DEF-02", "DEF-03", "DEF-04", "DEF-05",
+	"SUP-01", "SUP-02", "SUP-03", "SUP-04", "SUP-05",
+	"RCN-01", "RCN-02", "RCN-03", "RCN-04", "RCN-05",
+	# 10 global strategic tactical cards
 	"CRD-01", "CRD-02", "CRD-03", "CRD-04", "CRD-05",
 	"CRD-06", "CRD-07", "CRD-08", "CRD-09", "CRD-10",
 	# Combat & intel cues
@@ -147,14 +147,14 @@ func spawn_by_key(vfx_key: String, origin_cell: Vector2i, target_cell: Vector2i,
 				_shake(0.28, Vector2.DOWN)
 
 		# === ASSAULT ===
-		"AST-01": # Siege Mortar: parabolic red shell -> crimson shockwave ring + sharp debris + billowing charcoal smoke (NO yellow blob!)
+		"AST-01":
 			_fx_parabolic_shell(root, a, b, Color("#E63946"), 0.24)
 			_fx_tactical_blast(root, b, 152.0, Color("#E63946"), Color("#FF6B35"), true, 0.22)
 			_fx_callout(root, b, _tr("vfx.mortar"), Color("#FF6B35"))
 			_shake(0.65, (b - a).normalized())
 			life = 1.45
 
-		"AST-02": # Anti-Materiel Sniper: crimson-white rail beam + sharp directional sparks
+		"AST-02":
 			_fx_rail_beam(root, a, b, View2DContracts.COL_P2_MAIN, Color("#F8FAFC"), 14.0, 0.42)
 			_fx_sparks(root, a, 8, Color("#F8FAFC"), 56.0)
 			_fx_sparks(root, b, 12, View2DContracts.COL_P2_MAIN, 95.0)
@@ -162,68 +162,86 @@ func spawn_by_key(vfx_key: String, origin_cell: Vector2i, target_cell: Vector2i,
 			_fx_callout(root, (a + b) * 0.5, _tr("vfx.sniper"), View2DContracts.COL_P2_MAIN)
 			_shake(0.45, (b - a).normalized())
 
-		"AST-03": # Flashbang: pure stark white-cyan concussive rings + radial blinding light rays (ZERO yellow!)
+		"AST-03":
 			_fx_parabolic_shell(root, a, b, Color("#E2E8F0"), 0.16)
 			_fx_flashbang_burst(root, b, 165.0, 0.14)
 			_fx_callout(root, b, _tr("vfx.flashbang"), Color("#F8FAFC"))
 			_shake(0.40, Vector2.UP)
 
-		"AST-04": # Shadow Blade Blink-Slash: crimson-white blink rail + sharp X-slash at target
+		"AST-04":
 			_fx_rail_beam(root, a, b, Color("#F43F5E"), Color("#F8FAFC"), 11.0, 0.36)
 			_fx_hit_slash(root, b, Color("#F43F5E"), 72.0)
 			_fx_sparks(root, b, 12, Color("#F8FAFC"), 92.0)
 			_fx_callout(root, b, _tr("vfx.shadow_blink"), Color("#F43F5E"))
 			_shake(0.42, (b - a).normalized())
 
+		"AST-05": # EM Siphon Nova: 5x5 crimson-cyan capacitor nova + siphoning arcs!
+			_fx_expanding_ring(root, a, 24.0, 230.0, Color("#F43F5E"), 9.0, 0.58)
+			_fx_lightning_burst(root, a, 12, 185.0, View2DContracts.COL_DF, 0.52)
+			_fx_heal_effect(root, a, Color("#10B981"), Color("#6EE7B7"))
+			_fx_callout(root, a, _tr("vfx.em_siphon"), Color("#F43F5E"))
+			_shake(0.48, Vector2.UP)
+
 		# === DEFENSE ===
-		"DEF-01": # Reflect Shield: crisp electric cyan hex barrier + bouncing sparks
+		"DEF-01":
 			_fx_hex_dome(root, a, 64.0, View2DContracts.COL_DF, Color("#F8FAFC"), 0.68)
 			_fx_lightning_burst(root, a, 8, 72.0, View2DContracts.COL_DF, 0.45)
 			_fx_callout(root, a, _tr("vfx.reflect"), View2DContracts.COL_DF)
 
-		"DEF-02": # Wideband Jammer: pulsing indigo-violet 3x3 ECM dome
+		"DEF-02":
 			_fx_hex_dome(root, a, 152.0, Color("#6366F1"), Color("#A5B4FC"), 0.85)
 			_fx_expanding_ring(root, a, 20.0, 168.0, Color("#818CF8"), 5.5, 0.65)
 			_fx_callout(root, a, _tr("vfx.jammer"), Color("#A5B4FC"))
 
-		"DEF-03": # APS Vigilance
+		"DEF-03":
 			_fx_expanding_ring(root, a, 18.0, 180.0, View2DContracts.COL_DF, 5.0, 0.55)
 			_fx_callout(root, a, _tr("vfx.aps"), View2DContracts.COL_DF)
 
-		"DEF-04": # Armored Shock-Ram: heavy 5x5 kinetic shockwave knockback rings!
+		"DEF-04":
 			_fx_expanding_ring(root, a, 20.0, 210.0, Color("#F97316"), 10.0, 0.52)
 			_fx_expanding_ring(root, a, 14.0, 165.0, View2DContracts.COL_DF, 6.0, 0.44)
 			_fx_sparks(root, a, 14, Color("#F97316"), 145.0)
 			_fx_callout(root, a, _tr("vfx.shock_ram"), Color("#F97316"))
 			_shake(0.60, Vector2.DOWN)
 
-		"APS_INTERCEPT": # Counter-missile beam + electric cyan mid-air shockwave
+		"DEF-05": # Chrono-Anchor Shield: cyan gyroscopic phase rings + anchor tether!
+			_fx_rail_beam(root, a, b, View2DContracts.COL_DF, Color("#F8FAFC"), 7.0, 0.40)
+			_fx_hex_dome(root, b, 68.0, View2DContracts.COL_DF, Color("#F2B705"), 0.78)
+			_fx_expanding_ring(root, b, 86.0, 18.0, View2DContracts.COL_DF, 6.0, 0.48)
+			_fx_callout(root, b, _tr("vfx.chrono_anchor"), View2DContracts.COL_DF)
+
+		"APS_INTERCEPT":
 			_fx_rail_beam(root, a, b, View2DContracts.COL_DF, Color("#F8FAFC"), 10.0, 0.34)
 			_fx_tactical_blast(root, b, 92.0, View2DContracts.COL_DF, Color("#F8FAFC"), false, 0.0)
 			_fx_callout(root, b, _tr("vfx.aps_intercept"), View2DContracts.COL_DF)
 			_shake(0.35, Vector2.UP)
 
 		# === SUPPORT & REGULARS ===
-		"SUP-01": # Claymore placement: 3 crisp crimson laser trip-lines
+		"SUP-01":
 			_fx_laser_fan(root, b, View2DContracts.COL_P2_MAIN, 62.0, 0.65)
 			_fx_callout(root, b, _tr("vfx.mine_set"), View2DContracts.COL_P2_MAIN)
 
-		"SUP-02": # Repair Drone: emerald plus particles + green ring
+		"SUP-02":
 			_fx_heal_effect(root, b, Color("#10B981"), Color("#6EE7B7"))
 			_fx_callout(root, b, _tr("vfx.drone"), Color("#6EE7B7"))
 
-		"SUP-03": # Rappel Relay: steel zip-line cable smear + teal landing ring
-			_fx_rail_beam(root, a, b, View2DContracts.COL_P1_MAIN, Color("#F8FAFC"), 8.0, 0.48)
-			_fx_expanding_ring(root, b, 14.0, 66.0, View2DContracts.COL_P1_MAIN, 5.5, 0.42)
-			_fx_callout(root, b, _tr("vfx.rappel"), View2DContracts.COL_P1_MAIN)
+		"SUP-03": # Active 5x5 Mobility Grid: expanding jade-teal surge rings + chevrons!
+			_fx_expanding_ring(root, a, 24.0, 232.0, View2DContracts.COL_P1_MAIN, 8.0, 0.60)
+			_fx_speed_chevrons(root, a, View2DContracts.COL_P1_MAIN, 0.65)
+			_fx_callout(root, a, _tr("vfx.rappel"), View2DContracts.COL_P1_MAIN)
 
-		"SUP-04": # Tactical Extraction: emerald-teal warp beam + landing zone ring!
+		"SUP-04":
 			_fx_rail_beam(root, a, b, View2DContracts.COL_P1_MAIN, View2DContracts.COL_DF, 12.0, 0.52)
 			_fx_expanding_ring(root, a, 18.0, 96.0, View2DContracts.COL_P1_MAIN, 6.0, 0.44)
 			_fx_expanding_ring(root, b, 18.0, 118.0, View2DContracts.COL_DF, 7.0, 0.54)
 			_fx_callout(root, b, _tr("vfx.tac_extraction"), View2DContracts.COL_P1_MAIN)
 
-		"REG-02": # Field Medic heal
+		"SUP-05": # Med Sweep Wave: 3x3 emerald heal + cyan enemy identification sweep!
+			_fx_heal_effect(root, a, Color("#10B981"), Color("#6EE7B7"))
+			_fx_orbital_scan(root, a, 288.0, Color("#34D399"), 0.78)
+			_fx_callout(root, a, _tr("vfx.med_sweep_wave"), Color("#6EE7B7"))
+
+		"REG-02":
 			_fx_heal_effect(root, b, Color("#10B981"), Color("#A7F3D0"))
 			_fx_callout(root, b, _tr("vfx.medic"), Color("#A7F3D0"))
 
@@ -231,73 +249,85 @@ func spawn_by_key(vfx_key: String, origin_cell: Vector2i, target_cell: Vector2i,
 			_fx_expanding_ring(root, a, 16.0, 72.0, View2DContracts.COL_P1_MAIN, 4.0, 0.40)
 
 		# === RECON ===
-		"RCN-01": # DF Dual Band: pulsing cyan radar fan
+		"RCN-01":
 			_fx_radar_sweep(root, a, 240.0, View2DContracts.COL_DF, 0.72)
 			_fx_callout(root, a, _tr("vfx.df"), View2DContracts.COL_DF)
 
-		"RCN-02": # SAR Strip Scan: bright cyan strip curtain
+		"RCN-02":
 			_fx_sar_strip(root, a, str(extra.get("axis", "row")), View2DContracts.COL_DF, 0.70)
 			_fx_callout(root, a, _tr("vfx.sar"), View2DContracts.COL_DF)
 
-		"RCN-03": # EM Tag: neon magenta lock-on diamond + tether
+		"RCN-03":
 			_fx_rail_beam(root, a, b, Color("#EC4899"), Color("#F8FAFC"), 6.0, 0.35)
 			_fx_lock_reticle(root, b, Color("#EC4899"), 0.65)
 			_fx_callout(root, b, _tr("vfx.em_tag"), Color("#F472B6"))
 
-		"RCN-04": # High-Altitude Sweep: 3x3 cyan orbital scan + purple center ECM jam lightning!
+		"RCN-04":
 			_fx_orbital_scan(root, b, 288.0, View2DContracts.COL_DF, 0.80)
 			_fx_lightning_burst(root, b, 10, 86.0, Color("#A855F7"), 0.58)
 			_fx_callout(root, b, _tr("vfx.high_alt_sweep"), Color("#C084FC"))
 
-		# === ALL 10 TACTICAL CARDS (100% DISTINCT!) ===
-		"CRD-01": # Acoustic Decoy: concentric sonar rings
-			_fx_expanding_ring(root, b, 12.0, 120.0, View2DContracts.COL_NOISE, 6.0, 0.60)
-			_fx_expanding_ring(root, b, 12.0, 165.0, View2DContracts.COL_DF, 4.0, 0.75)
-			_fx_callout(root, b, _tr("vfx.decoy"), View2DContracts.COL_NOISE)
+		"RCN-05": # Remote Jam Lock: 5-tile sniper-jam beam + violet-cyan lock & lightning!
+			_fx_rail_beam(root, a, b, Color("#A855F7"), View2DContracts.COL_DF, 9.0, 0.40)
+			_fx_lock_reticle(root, b, Color("#A855F7"), 0.68)
+			_fx_lightning_burst(root, b, 10, 76.0, View2DContracts.COL_DF, 0.50)
+			_fx_callout(root, b, _tr("vfx.remote_jam_lock"), Color("#C084FC"))
 
-		"CRD-02": # Smoke Screen: 12 ink-outlined slate smoke billows
-			_fx_smoke_screen(root, b, 148.0, 0.95)
-			_fx_callout(root, b, _tr("vfx.smoke"), Color("#CBD5E1"))
+		# === ALL 10 GLOBAL STRATEGIC TACTICAL CARDS ===
+		"CRD-01": # Orbital Omniscan (GLOBAL): full-board sweeping true-sight scan!
+			_fx_orbital_scan(root, Vector2.ZERO, 768.0, View2DContracts.COL_DF, 0.95)
+			_fx_callout(root, Vector2.ZERO, _tr("vfx.scan"), View2DContracts.COL_DF)
+			_shake(0.32, Vector2.DOWN)
 
-		"CRD-03": # Global Silence: full-board crimson static scan-bar
-			_fx_global_silence(root, 0.75)
+		"CRD-02": # Global Optical Cloak (GLOBAL): team-wide stealth prism wash!
+			_fx_hex_dome(root, Vector2.ZERO, 380.0, View2DContracts.COL_P1_MAIN, View2DContracts.COL_DF, 0.88)
+			_fx_callout(root, Vector2.ZERO, _tr("vfx.cmd_cloak"), View2DContracts.COL_P1_MAIN)
+
+		"CRD-03": # Global Neural Collapse (GLOBAL): full-board violet/crimson EMP crush!
+			_fx_global_silence(root, 0.85)
+			_fx_emp_blast(root, Vector2.ZERO, 360.0, 0.88)
 			_fx_callout(root, Vector2.ZERO, _tr("vfx.silence"), View2DContracts.COL_P2_MAIN)
+			_shake(0.50, Vector2.UP)
 
-		"CRD-04": # Emergency Medkit: emerald heal
-			_fx_heal_effect(root, b, Color("#10B981"), Color("#6EE7B7"))
-			_fx_callout(root, b, _tr("vfx.medkit"), Color("#6EE7B7"))
+		"CRD-04": # Chronos Telemetry Rewind (GLOBAL): contracting cyan time-rewind rings!
+			_fx_expanding_ring(root, Vector2.ZERO, 390.0, 24.0, View2DContracts.COL_DF, 9.0, 0.72)
+			_fx_expanding_ring(root, Vector2.ZERO, 260.0, 18.0, Color("#F2B705"), 6.0, 0.62)
+			_fx_callout(root, Vector2.ZERO, _tr("vfx.chrono_rewind"), View2DContracts.COL_DF)
 
-		"CRD-05": # Precision Air Scan: crisp 3x3 cyan scanning grid
-			_fx_orbital_scan(root, b, 288.0, View2DContracts.COL_DF, 0.75)
-			_fx_callout(root, b, _tr("vfx.scan"), View2DContracts.COL_DF)
+		"CRD-05": # Dual Air-Bridge Rift: twin glowing warp portals!
+			_fx_hex_dome(root, b, 64.0, Color("#A855F7"), View2DContracts.COL_DF, 0.85)
+			_fx_expanding_ring(root, b, 14.0, 96.0, Color("#A855F7"), 7.0, 0.65)
+			_fx_callout(root, b, _tr("vfx.rift_warp"), Color("#C084FC"))
 
-		"CRD-06": # EMP Pulse: pure electric cyan + indigo hex shock + 14 Tesla arcs + glitch bars!
-			_fx_emp_blast(root, b, 162.0, 0.88)
-			_fx_callout(root, b, _tr("vfx.emp"), View2DContracts.COL_DF)
-			_shake(0.45, Vector2.UP)
-			life = 1.35
+		"CRD-06": # Laser Containment Wall: 5-cell crimson plasma barrier!
+			_fx_sar_strip(root, b, str(extra.get("axis", "row")), View2DContracts.COL_P2_MAIN, 0.78)
+			_fx_callout(root, b, _tr("vfx.laser_wall"), View2DContracts.COL_P2_MAIN)
+			_shake(0.35, Vector2.RIGHT)
 
-		"CRD-07": # HE Cluster Airstrike: 2x2 lock + jet shadow + 4 staggered crimson shockwaves!
-			_fx_airstrike_lock(root, b, 0.95)
-			if str(extra.get("type", "")) == "AIRSTRIKE_DETONATE":
-				for idx in range(4):
-					var off := Vector2(float(idx % 2) * 96.0, float(int(idx / 2)) * 96.0)
-					_fx_tactical_blast(root, b + off, 95.0, Color("#E63946"), Color("#FF6B35"), true, float(idx) * 0.08)
-			_fx_callout(root, b + Vector2(48, 48), _tr("vfx.airstrike_lock"), View2DContracts.COL_P2_MAIN)
-			_shake(0.55, Vector2.DOWN)
-			life = 1.4
+		"CRD-07": # Theater Cataclysm 4x4: massive immediate 4x4 orbital carpet bombardment!
+			for idx in range(4):
+				var off := Vector2(float(idx % 2) * 192.0 + 48.0, float(int(idx / 2)) * 192.0 + 48.0)
+				_fx_tactical_blast(root, b + off, 145.0, Color("#E63946"), Color("#FF6B35"), true, float(idx) * 0.08)
+			_fx_callout(root, b + Vector2(144, 144), _tr("vfx.airstrike_boom"), View2DContracts.COL_P2_MAIN)
+			_shake(0.75, Vector2.DOWN)
+			life = 1.55
 
-		"CRD-08": # Tactical Forced March: teal speed chevrons
-			_fx_speed_chevrons(root, b, View2DContracts.COL_P1_MAIN, 0.65)
-			_fx_callout(root, b, _tr("vfx.forced_march"), View2DContracts.COL_P1_MAIN)
+		"CRD-08": # Quadrant Phase Inversion: board-wide phase swap shock!
+			_fx_expanding_ring(root, Vector2.ZERO, 24.0, 420.0, Color("#F4A261"), 10.0, 0.68)
+			_fx_lightning_burst(root, Vector2.ZERO, 14, 340.0, View2DContracts.COL_DF, 0.60)
+			_fx_callout(root, Vector2.ZERO, _tr("vfx.quadrant_swap"), Color("#F4A261"))
+			_shake(0.45, Vector2.LEFT)
 
-		"CRD-09": # Fragment Armor: interlocking teal/cyan hex barrier
-			_fx_hex_dome(root, b, 62.0, View2DContracts.COL_P1_MAIN, View2DContracts.COL_DF, 0.70)
-			_fx_callout(root, b, _tr("vfx.armor"), View2DContracts.COL_P1_MAIN)
+		"CRD-09": # Orbital Kinetic Rod: blinding vertical tungsten spear from orbit!
+			_fx_rail_beam(root, b + Vector2(90, -520), b, Color("#F2B705"), Color("#F8FAFC"), 20.0, 0.55)
+			_fx_tactical_blast(root, b, 130.0, Color("#F2B705"), Color("#E63946"), true, 0.06)
+			_fx_callout(root, b, _tr("vfx.orbital_rod"), Color("#F2B705"))
+			_shake(0.70, Vector2.DOWN)
 
-		"CRD-10": # BW Overclock: electric cyan/teal surge
-			_fx_overclock_surge(root, Vector2.ZERO, 0.72)
-			_fx_callout(root, Vector2(0, -40), _tr("vfx.overclock"), View2DContracts.COL_DF)
+		"CRD-10": # Theater Nanite Overhaul: golden-teal global squad restoration!
+			_fx_heal_effect(root, Vector2.ZERO, Color("#10B981"), Color("#F2B705"))
+			_fx_overclock_surge(root, Vector2.ZERO, 0.80)
+			_fx_callout(root, Vector2(0, -30), _tr("vfx.medkit"), Color("#6EE7B7"))
 
 		# === BASIC ATTACK & 5 BLIND-FIRE HIT FEEDBACK CUES (NO YELLOW BLOBS!) ===
 		"BASIC_ATTACK":

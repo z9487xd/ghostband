@@ -263,8 +263,8 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 
 	# Shrink zone pressure softly shifts unspotted enemy probability inward.
 	var shrink_phase := int(snapshot.get("shrink_phase", 0))
-	if shrink_phase > 0:
-		var margin := 1 if shrink_phase == 1 else 2
+	if shrink_phase > 0 and shrink_phase < 4:
+		var margin := mini(shrink_phase, 3)
 		for r in range(BOARD_SIZE):
 			for c in range(BOARD_SIZE):
 				var outside := (r < margin or r >= BOARD_SIZE - margin or c < margin or c >= BOARD_SIZE - margin)

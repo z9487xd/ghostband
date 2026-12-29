@@ -119,12 +119,20 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 		btn.add_theme_font_size_override("font_size", 14)
 
 		var is_sel := (cid == _selected_card)
-		var accent := Theme2XKO.COL_CRIMSON if cid == "CRD-07" else (Theme2XKO.COL_CYAN if cid in ["CRD-05", "CRD-06"] else Theme2XKO.COL_TEAL)
+		var accent := Theme2XKO.COL_TEAL
+		if cid in ["CRD-06", "CRD-07", "CRD-09"]:
+			accent = Theme2XKO.COL_CRIMSON
+		elif cid in ["CRD-03", "CRD-05"]:
+			accent = Color("#B573F5")
+		elif cid in ["CRD-01", "CRD-04"]:
+			accent = Theme2XKO.COL_CYAN
+		elif cid == "CRD-08":
+			accent = Color("#F59E0B")
 		var bg_norm := Color("#2B2210") if is_sel else Color(0.085, 0.125, 0.185, 0.96)
 		var border_norm := Theme2XKO.COL_GOLD if is_sel else accent
-		btn.add_theme_stylebox_override("normal", _make_card_style(bg_norm, border_norm, 5))
-		btn.add_theme_stylebox_override("hover", _make_card_style(Color("#1F3047"), Theme2XKO.COL_GOLD, 6))
-		btn.add_theme_stylebox_override("pressed", _make_card_style(Color("#122436"), Theme2XKO.COL_TEAL, 6))
+		btn.add_theme_stylebox_override("normal", _make_card_style(bg_norm, border_norm, 6))
+		btn.add_theme_stylebox_override("hover", _make_card_style(Color("#1F3047"), Theme2XKO.COL_GOLD, 7))
+		btn.add_theme_stylebox_override("pressed", _make_card_style(Color("#122436"), Theme2XKO.COL_TEAL, 7))
 		btn.add_theme_stylebox_override("disabled", _make_card_style(Color("#0D131C"), Color("#1E2A3B"), 3))
 		btn.add_theme_color_override("font_color", Color("#F1EFE9"))
 		btn.add_theme_color_override("font_hover_color", Theme2XKO.COL_GOLD)
@@ -138,6 +146,15 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 
+		btn.mouse_entered.connect(func() -> void:
+			if not btn.disabled:
+				var tw := btn.create_tween()
+				tw.tween_property(btn, "position:y", -10.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		)
+		btn.mouse_exited.connect(func() -> void:
+			var tw := btn.create_tween()
+			tw.tween_property(btn, "position:y", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		)
 		btn.pressed.connect(func() -> void:
 			_selected_card = "" if _selected_card == cid else cid
 			card_selected.emit(_selected_card)

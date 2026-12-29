@@ -390,7 +390,7 @@ func _build_ui() -> void:
 
 	var pip_row := HBoxContainer.new()
 	pip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pip_row.add_theme_constant_override("separation", 4)
+	pip_row.add_theme_constant_override("separation", 2)
 	_bw_pips.clear()
 	for _i in range(Contracts.MAX_BW):
 		var pip := ColorRect.new()
@@ -631,10 +631,11 @@ func _refresh_action_buttons() -> void:
 	var acted := bool(_selected_unit_dict.get("acted", false))
 	var cd := int(_selected_unit_dict.get("cd", 0))
 
-	var move_cost := int(udef.get("move_bw", 1)) + (1 if crippled else 0)
+	var free_move := int(_selected_unit_dict.get("free_move_turns", 0)) > 0
+	var move_cost := 0 if free_move else (int(udef.get("move_bw", 1)) + (1 if crippled else 0))
 	var can_move := (not stunned) and ((not moved) or extra_moves > 0) and (bw >= move_cost)
 	_b_move.disabled = not can_move
-	_b_move.text = "%s (%d)" % [_tr("hud.move"), move_cost]
+	_b_move.text = "%s (0)" % _tr("hud.move") if free_move else "%s (%d)" % [_tr("hud.move"), move_cost]
 
 	var atk_dmg := int(udef.get("basic_atk_dmg", 1))
 	var atk_cost := int(udef.get("basic_atk_bw", 1))
@@ -679,7 +680,7 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 	if _round_lbl == null:
 		return
 	var r := int(snapshot.get("round", 1))
-	_round_lbl.text = "%s %d/%d" % [_tr("common.round"), r, Contracts.MAX_ROUNDS]
+	_round_lbl.text = "%s %d" % [_tr("common.round"), r]
 	var phase := int(snapshot.get("phase", Contracts.Phase.ACTION))
 	_phase_lbl.text = _phase_name(phase)
 	var sp := int(snapshot.get("shrink_phase", 0))
@@ -689,9 +690,15 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 	elif sp == 1:
 		_shrink_lbl.text = _tr("hud.shrink_p1")
 		_shrink_lbl.add_theme_color_override("font_color", View2DContracts.COL_NOISE)
-	else:
+	elif sp == 2:
 		_shrink_lbl.text = _tr("hud.shrink_p2")
 		_shrink_lbl.add_theme_color_override("font_color", Theme2XKO.COL_CRIMSON)
+	elif sp == 3:
+		_shrink_lbl.text = _tr("hud.shrink_p3")
+		_shrink_lbl.add_theme_color_override("font_color", Color("#FF4D4D"))
+	else:
+		_shrink_lbl.text = _tr("hud.shrink_p4")
+		_shrink_lbl.add_theme_color_override("font_color", Color("#FF2A55"))
 
 	var relays: Array = snapshot.get("relays", [])
 	var r_txt: Array[String] = []
@@ -709,7 +716,7 @@ func update_from_snapshot(snapshot: Dictionary) -> void:
 	_bw_lbl.text = "%s: %d / %d" % [_tr("common.bw"), bw, Contracts.MAX_BW]
 	for i in range(_bw_pips.size()):
 		if i < bw:
-			_bw_pips[i].color = Theme2XKO.COL_GOLD if i < 6 else Theme2XKO.COL_TEAL
+			_bw_pips[i].color = Theme2XKO.COL_GOLD if i < 8 else Theme2XKO.COL_TEAL
 		else:
 			_bw_pips[i].color = Color("#16202E")
 
@@ -761,12 +768,15 @@ func set_selected_unit(unit_dict: Dictionary) -> void:
 	_selected_unit_name = _tr("unit.%s.name" % def_id, def_id)
 	_unit_name_lbl.text = _selected_unit_name
 
-	# Show actual in-game unit sprite in left dossier portrait!
+	# Show actual in-game unit portrait / sprite in left dossier!
 	var slug := def_id.to_lower().replace("-", "_")
 	var obs := int(_last_snapshot.get("observer", 0))
 	var team := "p1" if obs == 0 else "p2"
+	var pt_path := "res://assets/sprites/portraits/portrait_%s.png" % slug
 	var sp_path := "res://assets/sprites/units/unit_%s_%s.png" % [slug, team]
-	if ResourceLoader.exists(sp_path):
+	if ResourceLoader.exists(pt_path):
+		_unit_icon.texture = load(pt_path) as Texture2D
+	elif ResourceLoader.exists(sp_path):
 		_unit_icon.texture = load(sp_path) as Texture2D
 	var div_col := Theme2XKO.get_division_color(str(udef.get("division", "")))
 	_unit_icon_frame.add_theme_stylebox_override("panel", Theme2XKO.make_box(Color(0.04, 0.06, 0.10, 0.96), div_col, 2, 3, 4, 4, 5))
@@ -785,12 +795,19 @@ func set_selected_unit(unit_dict: Dictionary) -> void:
 	var acted := bool(unit_dict.get("acted", false))
 	var m_txt := _tr("common.done") if (moved and extra_moves <= 0) else _tr("common.ready")
 	var a_txt := _tr("common.done") if acted else _tr("common.ready")
-	_unit_lbl.text = "%s %d/%d   %s %d   %s %d\n%s: %s   %s: %s" % [
+	var tags: Array[String] = []
+	if int(unit_dict.get("free_move_turns", 0)) > 0:
+		tags.append("[FREE MOVE 0 BW]")
+	if int(unit_dict.get("chrono_shield_turns", 0)) > 0:
+		tags.append("[CHRONO SHIELD]")
+	var tag_line := ("\n" + " ".join(tags)) if not tags.is_empty() else ""
+	_unit_lbl.text = "%s %d/%d   %s %d   %s %d\n%s: %s   %s: %s%s" % [
 		_tr("common.hp"), hp, max_hp,
 		_tr("common.shield"), sh,
 		_tr("common.cd"), cd,
 		_tr("hud.move"), m_txt,
-		_tr("hud.attack"), a_txt
+		_tr("hud.attack"), a_txt,
+		tag_line
 	]
 	if _guide_banner != null:
 		_guide_banner.update_for_state(Contracts.Phase.ACTION, true, _selected_unit_name, "")

@@ -40,8 +40,15 @@ func _load_data() -> void:
 			_completed = pp["completed_puzzles"]
 
 func _build_ui() -> void:
+	if ResourceLoader.exists("res://assets/ui/bg_battle_warroom.png"):
+		var art := TextureRect.new()
+		art.texture = load("res://assets/ui/bg_battle_warroom.png") as Texture2D
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(art)
 	var bg := ColorRect.new()
-	bg.color = Color(0.055, 0.075, 0.11, 0.94)
+	bg.color = Color(0.032, 0.048, 0.075, 0.78)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 

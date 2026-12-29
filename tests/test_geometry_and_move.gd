@@ -70,7 +70,11 @@ func run() -> Dictionary:
 	# Shrink zone checks
 	if geo.has_method("get_shrink_phase"):
 		_check(geo.get_shrink_phase(1) == 0, "Round 1 shrink phase is 0")
-		_check(geo.get_shrink_phase(18) >= 1, "Round 18 shrink phase is active")
+		_check(geo.get_shrink_phase(18) == 3, "Round 18 shrink phase is 3 (2x2 sudden death)")
+		_check(geo.get_shrink_phase(24) == 4, "Round 24 shrink phase is 4 (full blackout collapse)")
+		_check(not geo.in_shrink_zone(Vector2i(3, 3), 18), "Center (3,3) is safe in Phase 3")
+		_check(geo.in_shrink_zone(Vector2i(2, 2), 18), "Cell (2,2) is in shrink zone in Phase 3")
+		_check(geo.in_shrink_zone(Vector2i(3, 3), 24), "Center (3,3) takes blackout collapse in Phase 4")
 
 	# DF sector quantization checks
 	if geo.has_method("quantize_df_sector"):

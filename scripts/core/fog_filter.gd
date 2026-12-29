@@ -65,6 +65,26 @@ static func build_client_snapshot(state: Dictionary, view_mode: int) -> Dictiona
 	for c in p.get("hand", []):
 		hand_copy.append(str(c))
 
+	var rifts_out: Array = []
+	for rf in state.get("rifts", []):
+		rifts_out.append({
+			"a": Contracts.vec_to_arr(rf["a"]),
+			"b": Contracts.vec_to_arr(rf["b"]),
+			"owner": int(rf.get("owner", 0)),
+			"turns_left": int(rf.get("turns_left", 0))
+		})
+
+	var tw_out: Array = []
+	for tw in state.get("temp_walls", []):
+		var cells_arr: Array = []
+		for tc in tw.get("cells", []):
+			cells_arr.append(Contracts.vec_to_arr(tc))
+		tw_out.append({
+			"cells": cells_arr,
+			"owner": int(tw.get("owner", 0)),
+			"turns_left": int(tw.get("turns_left", 0))
+		})
+
 	var snap := {
 		"match_id": str(state.get("match_id", "")),
 		"observer": view_mode,
@@ -85,6 +105,8 @@ static func build_client_snapshot(state: Dictionary, view_mode: int) -> Dictiona
 		"own_units": own_units,
 		"own_mines": own_mines,
 		"zones": zones_out,
+		"rifts": rifts_out,
+		"temp_walls": tw_out,
 		"intel": intel_out,
 		"enemy_alive_count": enemy_alive_count,
 		"pending_airstrike_alert": bool(state.get("pending_airstrike_alert", [false, false])[obs]),
@@ -127,6 +149,8 @@ static func _serialize_unit(u: Dictionary, include_owner: bool) -> Dictionary:
 		"acted": bool(u.get("acted", false)),
 		"extra_moves": int(u.get("extra_moves", 0)),
 		"extra_move_max_dist": int(u.get("extra_move_max_dist", 0)),
+		"free_move_turns": int(u.get("free_move_turns", 0)),
+		"chrono_shield_turns": int(u.get("chrono_shield_turns", 0)),
 		"attached_to": str(u.get("attached_to", "")),
 		"attached_unit": str(u.get("attached_unit", "")),
 		"statuses": pub_st,

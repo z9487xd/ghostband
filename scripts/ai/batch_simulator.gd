@@ -8,10 +8,10 @@ const Contracts = preload("res://scripts/core/contracts.gd")
 const TacticalAI = preload("res://scripts/ai/tactical_ai.gd")
 
 const SPEC_OP_IDS: Array[String] = [
-	"AST-01", "AST-02", "AST-03",
-	"DEF-01", "DEF-02", "DEF-03",
-	"SUP-01", "SUP-02", "SUP-03",
-	"RCN-01", "RCN-02", "RCN-03"
+	"AST-01", "AST-02", "AST-03", "AST-04", "AST-05",
+	"DEF-01", "DEF-02", "DEF-03", "DEF-04", "DEF-05",
+	"SUP-01", "SUP-02", "SUP-03", "SUP-04", "SUP-05",
+	"RCN-01", "RCN-02", "RCN-03", "RCN-04", "RCN-05"
 ]
 
 var _matches: int = 500
@@ -128,7 +128,7 @@ func run_batch(match_count: int, seed_base: int, diff: int = Contracts.AIDifficu
 		var last_actor := -1
 		var last_round := 0
 
-		while step_guard < 1200:
+		while step_guard < 2400:
 			step_guard += 1
 			var phase := _get_int(engine, "get_phase", Contracts.Phase.ACTION)
 			if phase == Contracts.Phase.GAME_OVER:
@@ -174,7 +174,7 @@ func run_batch(match_count: int, seed_base: int, diff: int = Contracts.AIDifficu
 		var final_round := int(final_snap.get("round", last_round))
 		total_rounds += final_round
 
-		if win_reason.find("R18") != -1 or win_reason.find("ROUND_18") != -1 or win_reason.find("TIEBREAK") != -1:
+		if win_reason.find("R18") != -1 or win_reason.find("ROUND_18") != -1:
 			r18_tiebreaks += 1
 
 		if winner == Contracts.PlayerId.P1:

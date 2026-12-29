@@ -1,11 +1,14 @@
 class_name UnitSprite2D
 extends Node2D
 
-# 2.5D comic standee sprite for a unit on the 8x8 sandtable.
-# Loads assets/sprites/units/unit_{id}_p{1|2}.png, renders angled shadow,
-# diegetic HP/shield pips, host+attached bracket, and kinetic animations.
+# Animated 2.5D Cold War graphic-novel unit sprite for the 8x8 sandtable.
+# Loads 4x4 animated sprite sheet (sheet_{id}_p{1|2}.png: Row 0 IDLE, Row 1 MOVE,
+# Row 2 ACTION, Row 3 HURT) with real frame-by-frame limb/weapon animation,
+# directional facing, diegetic HP/shield pips, and SUP-03 / DEF-05 buff rings.
 
 const View2DContracts = preload("res://scripts/view2d/view2d_contracts.gd")
+
+enum AnimState { IDLE = 0, MOVE = 1, ACTION = 2, HURT = 3 }
 
 var unit_id: String = ""
 var def_id: String = ""
@@ -20,9 +23,18 @@ var _sprite: Sprite2D
 var _shadow_poly: Polygon2D
 var _pip_root: Node2D
 var _select_ring: Line2D
+var _buff_ring: Line2D
 var _link_line: Line2D
 var _shader_mat: ShaderMaterial = null
 var _tween: Tween = null
+
+var _uses_sheet: bool = false
+var _anim_state: int = AnimState.IDLE
+var _anim_timer: float = 0.0
+var _anim_frame_col: int = 0
+var _idle_phase: float = 0.0
+var _has_free_move: bool = false
+var _has_chrono_shield: bool = false
 
 
 func setup(
@@ -35,7 +47,9 @@ func setup(
 	shield: int,
 	attached_offset: Vector2 = Vector2.ZERO,
 	p_identified_enemy: bool = false,
-	statuses: Dictionary = {}
+	statuses: Dictionary = {},
+	free_move_turns: int = 0,
+	chrono_shield_turns: int = 0
 ) -> void:
 	unit_id = p_unit_id
 	def_id = p_def_id
@@ -43,6 +57,7 @@ func setup(
 	grid_pos = p_grid_pos
 	is_identified_enemy = p_identified_enemy
 	is_attached = attached_offset.length_squared() > 1.0
+	_idle_phase = float(abs(p_unit_id.hash()) % 100) * 0.02
 
 	position = View2DContracts.cell_to_local(grid_pos)
 	z_index = 10 + grid_pos.x
@@ -52,15 +67,15 @@ func setup(
 	_body_pivot.position = attached_offset
 	add_child(_body_pivot)
 
-	# Soft angled dark-ink cast shadow under the 2.5D standee.
+	# Grounded soft dark-ink cast shadow under boots/wheels.
 	_shadow_poly = Polygon2D.new()
 	_shadow_poly.name = "CastShadow"
-	_shadow_poly.color = Color(0.04, 0.05, 0.08, 0.46)
+	_shadow_poly.color = Color(0.03, 0.04, 0.07, 0.42)
 	_shadow_poly.polygon = PackedVector2Array([
-		Vector2(-26, 22),
-		Vector2(28, 22),
-		Vector2(34, 34),
-		Vector2(-18, 34)
+		Vector2(-24, 24),
+		Vector2(26, 24),
+		Vector2(30, 34),
+		Vector2(-20, 34)
 	])
 	_body_pivot.add_child(_shadow_poly)
 
@@ -79,15 +94,38 @@ func setup(
 	_select_ring.visible = is_selected
 	_body_pivot.add_child(_select_ring)
 
-	# Main comic standee sprite.
+	# Diegetic buff ring (SUP-03 Free-Move Grid or DEF-05 Chrono-Anchor Shield).
+	_buff_ring = Line2D.new()
+	_buff_ring.name = "BuffRing"
+	_buff_ring.width = 3.5
+	_buff_ring.closed = true
+	var ring_pts := PackedVector2Array()
+	for i in range(20):
+		var a := TAU * float(i) / 20.0
+		ring_pts.append(Vector2(cos(a) * 34.0, 22.0 + sin(a) * 14.0))
+	_buff_ring.points = ring_pts
+	_buff_ring.visible = false
+	_body_pivot.add_child(_buff_ring)
+
+	# Main animated sprite (4x4 sheet if present, else static fallback).
 	_sprite = Sprite2D.new()
 	_sprite.name = "StandeeSprite"
 	_sprite.centered = true
-	_sprite.position = Vector2(0.0, -6.0)
-	_sprite.scale = Vector2(0.36, 0.36) if is_attached else Vector2(0.41, 0.41)
-	var tex := _load_standee_texture(def_id, owner_id)
-	if tex != null:
-		_sprite.texture = tex
+	_sprite.position = Vector2(0.0, -8.0)
+	_sprite.scale = Vector2(0.37, 0.37) if is_attached else Vector2(0.42, 0.42)
+	_sprite.flip_h = (owner_id == 1)
+	var sheet_tex := _load_sheet_texture(def_id, owner_id)
+	if sheet_tex != null:
+		_sprite.texture = sheet_tex
+		_sprite.hframes = 4
+		_sprite.vframes = 4
+		_sprite.frame = 0
+		_uses_sheet = true
+	else:
+		var tex := _load_standee_texture(def_id, owner_id)
+		if tex != null:
+			_sprite.texture = tex
+		_uses_sheet = false
 	_apply_comic_shader()
 	if is_identified_enemy:
 		_sprite.modulate = Color(1.0, 0.85, 0.85, 0.90)
@@ -109,6 +147,58 @@ func setup(
 	add_child(_pip_root)
 	update_vitals(hp, max_hp, shield)
 	update_statuses(statuses)
+	update_buffs(free_move_turns, chrono_shield_turns)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_anim_timer += delta
+	if _buff_ring != null and _buff_ring.visible:
+		var pulse := 0.72 + 0.28 * sin((_anim_timer + _idle_phase) * 6.0)
+		_buff_ring.modulate.a = pulse
+	if not _uses_sheet or _sprite == null:
+		return
+
+	match _anim_state:
+		AnimState.IDLE:
+			var t := _anim_timer + _idle_phase
+			var col := int(floor(t * 5.2)) % 4
+			_sprite.frame = col
+		AnimState.MOVE:
+			var col := int(floor(_anim_timer * 12.0)) % 4
+			_sprite.frame = 4 + col
+		AnimState.ACTION:
+			var col := int(floor(_anim_timer * 10.5))
+			if col >= 4:
+				_set_anim_state(AnimState.IDLE)
+			else:
+				_sprite.frame = 8 + col
+		AnimState.HURT:
+			var col := int(floor(_anim_timer * 11.0))
+			if col >= 4:
+				_set_anim_state(AnimState.IDLE)
+			else:
+				_sprite.frame = 12 + col
+
+
+func _set_anim_state(next_state: int) -> void:
+	_anim_state = next_state
+	_anim_timer = 0.0
+	_anim_frame_col = 0
+	if _uses_sheet and _sprite != null:
+		_sprite.frame = next_state * 4
+
+
+func _load_sheet_texture(p_def_id: String, p_owner: int) -> Texture2D:
+	var key := p_def_id.strip_edges().to_lower().replace("-", "_")
+	var side := "p1" if p_owner == 0 else "p2"
+	var path := "res://assets/sprites/units/sheet_%s_%s.png" % [key, side]
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	var fallback := "res://assets/sprites/units/sheet_%s_p1.png" % key
+	if ResourceLoader.exists(fallback):
+		return load(fallback) as Texture2D
+	return null
 
 
 func _load_standee_texture(p_def_id: String, p_owner: int) -> Texture2D:
@@ -151,6 +241,21 @@ func set_selected(selected: bool) -> void:
 		_shader_mat.set_shader_parameter("selected_amount", 1.0 if selected else 0.0)
 
 
+func update_buffs(free_move_turns: int, chrono_shield_turns: int) -> void:
+	_has_free_move = free_move_turns > 0
+	_has_chrono_shield = chrono_shield_turns > 0
+	if _buff_ring == null:
+		return
+	if _has_chrono_shield:
+		_buff_ring.visible = true
+		_buff_ring.default_color = View2DContracts.COL_DF
+	elif _has_free_move:
+		_buff_ring.visible = true
+		_buff_ring.default_color = Color("#2EC4B6")
+	else:
+		_buff_ring.visible = false
+
+
 func update_vitals(hp: int, max_hp: int, shield: int) -> void:
 	if _pip_root == null:
 		return
@@ -163,7 +268,6 @@ func update_vitals(hp: int, max_hp: int, shield: int) -> void:
 	var total_w := float(total) * pip_w + float(total - 1) * gap
 	var start_x := -total_w * 0.5
 
-	# Dark ink backing bar.
 	var back := Polygon2D.new()
 	back.color = View2DContracts.COL_INK
 	back.polygon = PackedVector2Array([
@@ -209,23 +313,35 @@ func update_statuses(statuses: Dictionary) -> void:
 	if _shader_mat == null:
 		return
 	_shader_mat.set_shader_parameter("burn_amount", 1.0 if int(statuses.get("burn", 0)) > 0 else 0.0)
-	_shader_mat.set_shader_parameter("emp_amount", 1.0 if (int(statuses.get("jammed", 0)) > 0 or int(statuses.get("stunned", 0)) > 0) else 0.0)
-	_shader_mat.set_shader_parameter("cloak_amount", 1.0 if int(statuses.get("cloaked", 0)) > 0 else 0.0)
+	_shader_mat.set_shader_parameter("emp_amount", 1.0 if (bool(statuses.get("jammed", false)) or bool(statuses.get("stunned", false))) else 0.0)
+	_shader_mat.set_shader_parameter("cloak_amount", 1.0 if int(statuses.get("cloak_turns", 0)) > 0 else 0.0)
 	_shader_mat.set_shader_parameter("shield_amount", 1.0 if int(statuses.get("shield", 0)) > 0 else 0.0)
 
 
 func play_move_hop(target_cell: Vector2i) -> void:
-	grid_pos = target_cell
 	var dest := View2DContracts.cell_to_local(target_cell)
+	if _sprite != null and absf(dest.x - position.x) > 4.0:
+		_sprite.flip_h = (dest.x < position.x)
+	grid_pos = target_cell
+	z_index = 10 + grid_pos.x
+	_set_anim_state(AnimState.MOVE)
 	_kill_tween()
 	_tween = create_tween()
-	_tween.set_parallel(true)
-	_tween.tween_property(self, "position", dest, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if _body_pivot != null:
-		var hop := create_tween()
-		hop.tween_property(_body_pivot, "scale", Vector2(0.88, 1.14), 0.09)
-		hop.tween_property(_body_pivot, "scale", Vector2(1.10, 0.90), 0.09)
-		hop.tween_property(_body_pivot, "scale", Vector2.ONE, 0.06)
+	_tween.tween_property(self, "position", dest, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tween.tween_callback(func() -> void: _set_anim_state(AnimState.IDLE))
+
+
+func play_action_anim(target_cell: Vector2i = Vector2i(-1, -1)) -> void:
+	if _sprite != null and target_cell.x >= 0:
+		var tpos := View2DContracts.cell_to_local(target_cell)
+		if absf(tpos.x - position.x) > 4.0:
+			_sprite.flip_h = (tpos.x < position.x)
+	_set_anim_state(AnimState.ACTION)
+
+
+func play_hurt_anim() -> void:
+	_set_anim_state(AnimState.HURT)
+	play_hit_flash()
 
 
 func play_recoil(dir: Vector2) -> void:
@@ -255,14 +371,16 @@ func play_hit_flash() -> void:
 
 
 func play_death_collapse() -> void:
+	_set_anim_state(AnimState.HURT)
 	_kill_tween()
 	_tween = create_tween()
 	_tween.set_parallel(true)
-	_tween.tween_property(self, "scale", Vector2(1.25, 0.12), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_tween.tween_property(self, "modulate:a", 0.0, 0.26)
-	_tween.chain().tween_callback(queue_free)
+	_tween.tween_property(self, "modulate:a", 0.0, 0.25)
+	if _body_pivot != null:
+		_tween.tween_property(_body_pivot, "scale", Vector2(1.25, 0.18), 0.25)
 
 
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+		_tween = null
